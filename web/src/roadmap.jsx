@@ -8,7 +8,7 @@ import { usePlayerProfile } from './players.jsx'
 
 const drawSurfaces = ['Hard', 'Clay', 'Grass', 'Indoor Hard']
 const simulationOptions = [250, 500, 1000, 2500, 5000, 10000]
-const hubOrders = ['Soonest first', 'Latest first', 'Most matches', 'A–Z']
+const hubOrders = ['First to start', 'Last to start', 'Most matches', 'A–Z']
 
 const hubWhen = (value) => value
   ? new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -58,7 +58,7 @@ export function TournamentHub({ index, feeds, prediction, modelError }) {
     })
     if (hubOrder === 'A–Z') return shaped.sort(byName)
     if (hubOrder === 'Most matches') return shaped.sort((a, b) => b.count - a.count || byName(a, b))
-    if (hubOrder === 'Latest first') return shaped.sort((a, b) => (b.start ?? -Infinity) - (a.start ?? -Infinity) || byName(a, b))
+    if (hubOrder === 'Last to start') return shaped.sort((a, b) => (b.start ?? -Infinity) - (a.start ?? -Infinity) || byName(a, b))
     return shaped.sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || byName(a, b))
   }, [feeds?.hub, hubOrder])
   const valid = validDraw(entrants)
