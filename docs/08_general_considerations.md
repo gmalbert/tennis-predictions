@@ -1,110 +1,24 @@
 # General Considerations
 
-> Status: Partial. Deployment and caching guidance are solid, but several referenced filenames are outdated and should be aligned with the current repo.
->
 ## 1. Deployment
 
-### Streamlit Cloud (Recommended)
-
-1. [x] Push repo to GitHub.
-2. [x] Go to https://share.streamlit.io → **New App**.
-3. [x] Set **Main file path** to `predictions.py`.
-4. [x] Add secrets in the Streamlit Cloud dashboard (e.g., `ODDS_API_KEY`).
-5. [ ] On first run, `setup_data.py` will clone the ATP data automatically. (Note: `setup_data.py` is not present in the current repo.)
-
-**Requirements for Streamlit Cloud:**
-- `requirements.txt` at repo root
-- `predictions.py` as the entry point
-- Git must be available (it is on Streamlit Cloud)
-- Max 1 GB RAM on free tier
-- Auto-sleeps after inactivity
-
-### Docker (Alternative)
-
-```dockerfile
-FROM python:3.11-slim
-
-WORKDIR /app
-
-RUN apt-get update && apt-get install -y git && rm -rf /var/lib/apt/lists/*
-
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
-COPY . .
-
-# Download ATP data at build time
-RUN python setup_data.py
-
-EXPOSE 8501
-
-CMD ["streamlit", "run", "predictions.py", "--server.port=8501", "--server.address=0.0.0.0"]
-```
-
-### Railway / Render
-
-Both support Docker-based deployments. Add a `railway.json` or `render.yaml`:
-
-```json
-{
-    "$schema": "https://railway.app/railway.schema.json",
-    "build": { "builder": "DOCKERFILE" },
-    "deploy": {
-        "startCommand": "streamlit run predictions.py --server.port=$PORT --server.address=0.0.0.0"
-    }
-}
-```
-
----
+GitHub Actions generates the prediction data and builds the React dashboard.
+Cloudflare serves the static output from web/dist. See the
+[deployment settings](../README.md#ci-and-cloudflare-deployment) for the repository
+variable and secret used by the deployment job.
 
 ## 2. Performance
 
-### Caching Strategy
-
-| Level | Mechanism | TTL | What |
-|---|---|---|---|
-| Model & ELO | `@st.cache_resource` | App lifetime | Heavy .pkl load, done once |
-| Live matches | `@st.cache_data(ttl=120)` | 2 min | Flashscore / ESPN requests |
-| Odds | Internal `dict` cache | 5 min | The Odds API responses |
-| Player lists | Module-level global | App lifetime | Sorted name list for dropdowns |
-
-### Bottlenecks & Mitigations
-
-| Bottleneck | Impact | Mitigation |
-|---|---|---|
-| Model training | 5–15 min on full dataset | Train offline; deploy .pkl |
-| Flashscore request | ~1 s per fetch | 2-min cache |
-| Feature engineering loop | ~2 min for 200K+ matches | Only run during training |
-| Player name matching | O(n) substring fallback | Pre-built O(1) lookup dicts |
-
----
+Browser inference loads the exported tree shards and player data when needed.
+The browser also loads historical matches, profiles, and Plotly charts as their
+tabs are opened. The daily job handles provider calls, feature engineering,
+training, and report generation.
 
 ## 3. Data Freshness
 
-| Data | Update Frequency | Method |
-|---|---|---|
-| ATP match results | Weekly | `git pull` in `tennis_atp/` |
-| ELO ratings | Weekly | Retrain model after data update |
-| Live schedule | Every 2 min | Flashscore cached fetch |
-| Betting odds | Every 5 min | Odds API cached fetch |
-
-### Weekly Retrain Script
-
-```bash
-#!/bin/bash
-set -e
-cd "$(dirname "$0")"
-
-echo "=== Pulling latest ATP data ==="
-cd tennis_atp && git pull origin master && cd ..
-
-echo "=== Retraining model ==="
-python tennis_predictor.py
-
-echo "=== Done $(date) ==="
-```
-
-Cron: `0 3 * * 1 /path/to/update_data.sh >> /var/log/tennis-retrain.log 2>&1`
+The daily job is scheduled at 05:00 UTC and publishes the snapshot after the
+build passes. Schedules and scores show the capture time, while the Match
+Explorer displays the date range covered by historical results.
 
 ---
 
@@ -242,5 +156,4 @@ venv/
 Thumbs.db
 
 # Secrets
-.streamlit/secrets.toml
 ```

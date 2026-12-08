@@ -1,6 +1,6 @@
 # Live Scheduling & Match Data
 
-> Status: Partial. Flashscore parsing is implemented, and the Streamlit app uses Matchstat / Bzzoiro for live schedule data. The document should be updated to reflect actual repo file names and Bzzoiro usage.
+> Status: The daily dashboard snapshot uses Matchstat and Bzzoiro for ATP schedules and the Live Tennis API or ESPN for WTA schedules. The examples below describe scheduling and parsing approaches.
 >
 ## Overview
 
@@ -519,18 +519,8 @@ def match_player_to_database(api_name: str, player_names: Dict[int, str]) -> Opt
 
 ---
 
-## 7. Streamlit Caching
+## 7. Daily schedule snapshot
 
-In the main app, wrap the fetch functions with Streamlit's TTL cache:
-
-```python
-import streamlit as st
-
-@st.cache_data(ttl=120)
-def cached_todays_matches():
-    return get_todays_matches()
-
-@st.cache_data(ttl=120)
-def cached_completed_matches():
-    return get_completed_matches()
-```
+GitHub Actions captures ATP and WTA schedules, scores, and rankings once daily.
+The provider cache stays on the data-job side. The dashboard reads the published
+feeds.json and displays the time at which the scores were captured.

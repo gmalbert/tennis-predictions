@@ -8,7 +8,7 @@ Human developers should also review and follow these conventions.
 
 ## General Rules
 
-- **Search before you patch.** When you modify a pattern (e.g. `use_container_width`),
+- **Search before you patch.** When you modify a shared pattern,
   look for all occurrences in the repository and update them consistently.
 - **Respect existing formatting.** The codebase uses 4-space indentation, single
   quotes for strings, and blank lines around top-level sections.
@@ -17,11 +17,9 @@ Human developers should also review and follow these conventions.
 
 ## UI-specific guidelines
 
-- **Use `width="stretch"` in `st.dataframe` calls.**
-  `use_container_width` is deprecated; search for it and replace globally.
-  A comment near the top of `predictions.py` reminds Copilot of this rule.
-- **Cache data-loading functions** with `@st.cache_data` to avoid expensive repeats.
-- **Avoid hard-coding port numbers** when launching Streamlit; use the default.
+- **Reuse dashboard components** from `web/src/ui.jsx` for tables, charts, and form controls.
+- **Load data from static snapshots** through the shared snapshot loader.
+- Use the Vite development server for local UI work.
 - **Model Stats & betting edge:** when adding columns to the "Today's Matches" tab,
   include `Model%` and compute `Edge = Model% - Mkt%`; highlight positive edge
   cells green.  Do not compute the model when neither player has ATP main-tour
@@ -41,8 +39,8 @@ Human developers should also review and follow these conventions.
 
 ## Caching and Secrets
 
-- **Never commit API keys.** `ODDS_API_KEY` and `RAPIDAPI_KEY` belong in `.env`
-  or `.streamlit/secrets.toml` (both are gitignored).
+- **Never commit API keys.** Put provider keys in the gitignored `.env` for local
+  pulls or in GitHub Actions repository secrets for the daily job.
 - **Cache responses under `cache/`** and add `cache/` to `.gitignore` if not
   already present.  Use descriptive subdirectories (e.g. `matchstat/`).
 

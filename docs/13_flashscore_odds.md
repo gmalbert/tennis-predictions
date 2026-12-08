@@ -259,6 +259,6 @@ Reference repos consulted during research:
 - [x] Opening odds available alongside current odds
 - [x] Works without Playwright (plain `requests`)
 - [x] Configurable geoIp for regional bookmaker sets
-- [ ] Integration with `predictions.py` as supplementary odds source
+- [x] Integration with `scripts/export_web_snapshot.py` as a supplementary odds source
 - [ ] Caching layer (TTL ≈ 60 s for odds, 30 s for live feed)
 - [ ] Playwright DOM fallback if `oce` hash changes

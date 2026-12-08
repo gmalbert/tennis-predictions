@@ -1,6 +1,6 @@
 # Feature Engineering
 
-> Status: Completed. The feature engineering pipeline exists in `features.py`, including chronological ELO, rolling serve stats, and recent form features.
+> Status: Completed. The feature engineering pipeline exists in `features.py`, including chronological ELO, rolling serve stats, opponent-quality-weighted surface serve/return ratings, and recent form features.
 >
 ## Overview
 

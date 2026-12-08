@@ -4,7 +4,7 @@
 >
 ## Overview
 
-We train several classifiers and compare them against an ELO-only baseline. The best model (typically XGBoost at ~70%) is serialized with the ELO state for serving in the Streamlit app.
+We train several classifiers and compare them against an ELO-only baseline. The selected model and the player features needed for browser inference are exported with the static dashboard build.
 
 ### Accuracy Benchmarks (from reference repo)
 
@@ -39,7 +39,7 @@ print(f"ELO-only baseline: {elo_acc:.2%}")
 
 > **Status:** Decision Tree (60.9%), Random Forest (65.1%), Neural Network (64.5%) — all in `train.py::train_all_models()`.
 
-The same pipeline can be applied to the historical feature set in `predictions.py`'s
+The same pipeline can be applied to the historical feature set in the dashboard's
 Match Explorer tab: the trained model is run on each past match (winner vs loser)
 and the resulting probability is compared with the recorded market odds.  A
 numeric *edge* column (`model_prob_w - mkt_prob_w`) is added and a time series
@@ -182,7 +182,7 @@ def load_model(path="tennis_predictor.pkl"):
 
 ## 4. Prediction at Inference Time ✅
 
-> **Status:** `MatchPredictor` class in `predict.py`; name-based ELO lookup from features parquet; integrated in `predictions.py` tab 1 as "Model%" columns.
+> **Status:** `MatchPredictor` class in `predict.py`, name-based Elo lookup from the feature store, and equivalent browser inference in `web/src/inference.js`.
 
 At prediction time, we compute the same feature vector from current ELO state.
 
