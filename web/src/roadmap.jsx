@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Caption, Chart, Columns, Expander, Metric, MultiSelect, NumberControl, Range, Select, SurfaceBadges,
+import { Alert, Caption, Chart, Columns, Expander, Metric, MultiSelect, NumberControl, Pills, Range, Select, SurfaceBadges,
   Table, Tabs, Wait, fix, pct, snapshot, useSnapshot } from './ui.jsx'
 import { describeSurface, groupTournaments, marketProbability } from './schedule.jsx'
 import { matchDistribution, participation, stateProbability } from './scoring.js'
@@ -8,6 +8,24 @@ import { usePlayerProfile } from './players.jsx'
 
 const drawSurfaces = ['Hard', 'Clay', 'Grass', 'Indoor Hard']
 const simulationOptions = [250, 500, 1000, 2500, 5000, 10000]
+const hubOrders = ['Soonest first', 'Latest first', 'Most matches', 'A–Z']
+
+const hubWhen = (value) => value
+  ? new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    .format(new Date(value)) : '—'
+
+const hubRange = ({ start, end }) => {
+  if (start == null) return null
+  const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' })
+  if (new Date(start).toDateString() === new Date(end).toDateString()) return day.format(new Date(start))
+  const month = new Intl.DateTimeFormat('en-US', { month: 'short' })
+  return month.format(new Date(start)) === month.format(new Date(end))
+    ? day.format(new Date(start)) + '–' + new Intl.DateTimeFormat('en-US', { day: 'numeric' }).format(new Date(end))
+    : day.format(new Date(start)) + '–' + day.format(new Date(end))
+}
+
+const hubStamps = (rows) => rows.map((row) => row.date ? new Date(row.date).getTime() : NaN)
+  .filter((value) => !Number.isNaN(value))
 const formatPercentNumber = (number) => number.toFixed(1) + '%'
 const scoreFormat = (number) => number.toFixed(3)
 const drawPercentages = ['quarterfinal', 'semifinal', 'finalist', 'champion']
@@ -28,7 +46,21 @@ export function TournamentHub({ index, feeds, prediction, modelError }) {
   const [target, setTarget] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
-  const tournamentGroups = groupTournaments(feeds?.hub ?? [])
+  const [hubOrder, setHubOrder] = useState(hubOrders[0])
+  const tournamentGroups = useMemo(() => {
+    const byName = (a, b) => a.name.localeCompare(b.name)
+    const shaped = groupTournaments(feeds?.hub ?? []).map(([name, fixtures]) => {
+      const stamps = hubStamps(fixtures)
+      const rows = [...fixtures].sort((a, b) => (a.date ? new Date(a.date).getTime() : Infinity)
+        - (b.date ? new Date(b.date).getTime() : Infinity))
+      return { name, fixtures: rows, start: stamps.length ? Math.min(...stamps) : null,
+        end: stamps.length ? Math.max(...stamps) : null, count: fixtures.length }
+    })
+    if (hubOrder === 'A–Z') return shaped.sort(byName)
+    if (hubOrder === 'Most matches') return shaped.sort((a, b) => b.count - a.count || byName(a, b))
+    if (hubOrder === 'Latest first') return shaped.sort((a, b) => (b.start ?? -Infinity) - (a.start ?? -Infinity) || byName(a, b))
+    return shaped.sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || byName(a, b))
+  }, [feeds?.hub, hubOrder])
   const valid = validDraw(entrants)
   const energy = index.fatigue[focus]
   const speed = index.speed[surface === 'Indoor Hard' ? 'Hard' : surface]
@@ -51,24 +83,28 @@ export function TournamentHub({ index, feeds, prediction, modelError }) {
   return <>
     <h2>Tournament Hub &amp; Grand Slam Mode</h2>
     <Caption>Draws, surface context, projected paths, fatigue, and Monte Carlo outrights.</Caption>
-    {tournamentGroups.length ? tournamentGroups.map(([tournament, fixtures]) => {
-      const court = hubSurface(fixtures[0].surface)
-      const badge = SurfaceBadges[court] ?? court
-      return <div key={tournament} className="stack">
-        <h3>{tournament} · {badge}</h3>
-        <Table name={tournament} rows={fixtures.map((row) => {
-          const rank1 = row.rank_p1 ?? row.player1_ranking
-          const rank2 = row.rank_p2 ?? row.player2_ranking
-          const p1 = row.player1_name ?? 'TBD'
-          const p2 = row.player2_name ?? 'TBD'
-          const model = prediction?.(p1, p2, court)
-          return { Round: row.round || '—', 'P1 seed/rank': rank1 ?? '—', 'Player 1': p1, 'P2 seed/rank': rank2 ?? '—',
-            'Player 2': p2, Surface: badge, 'P1 model': model == null ? '—' : model,
-            Flag: rank1 && rank2 && model != null && (rank1 < rank2) !== (model >= .5) ? '⚠️ model/seed mismatch' : '',
-            Tracker: row.status || 'Scheduled' }
-        })} />
-      </div>
-    }) : <Alert>No live weekly draw feed is cached. The historical draw simulator remains available below.</Alert>}
+    {tournamentGroups.length ? <>
+      <Pills label="Sort tournaments" options={hubOrders} value={hubOrder} onChange={setHubOrder} />
+      {tournamentGroups.map((group) => {
+        const court = hubSurface(group.fixtures[0].surface)
+        const badge = SurfaceBadges[court] ?? court
+        const range = hubRange(group)
+        const label = `${group.name} · ${badge}${range ? ' · ' + range : ''} · ${group.count} ${group.count === 1 ? 'match' : 'matches'}`
+        return <Expander key={group.name} label={label}>
+          <Table name={group.name} rows={group.fixtures.map((row) => {
+            const rank1 = row.rank_p1 ?? row.player1_ranking
+            const rank2 = row.rank_p2 ?? row.player2_ranking
+            const p1 = row.player1_name ?? 'TBD'
+            const p2 = row.player2_name ?? 'TBD'
+            const model = prediction?.(p1, p2, court)
+            return { When: hubWhen(row.date), Round: row.round || '—', 'P1 seed/rank': rank1 ?? '—', 'Player 1': p1,
+              'P2 seed/rank': rank2 ?? '—', 'Player 2': p2, Surface: badge, 'P1 model': model == null ? '—' : model,
+              Flag: rank1 && rank2 && model != null && (rank1 < rank2) !== (model >= .5) ? '⚠️ model/seed mismatch' : '',
+              Tracker: row.status || 'Scheduled' }
+          })} />
+        </Expander>
+      })}
+    </> : <Alert>No live weekly draw feed is cached. The historical draw simulator remains available below.</Alert>}
     <MultiSelect label="Draw entrants (power-of-two selection)" options={candidates} value={entrants} onChange={setEntrants} limit={128} />
     <Select label="Draw surface" options={drawSurfaces} value={surface} onChange={setSurface} />
     <Range label="Monte Carlo simulations" min={0} max={simulationOptions.length - 1}
