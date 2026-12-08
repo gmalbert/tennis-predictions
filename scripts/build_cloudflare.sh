@@ -11,5 +11,6 @@ set -euo pipefail
 
 python3 -m pip install --quiet --disable-pip-version-check -r requirements-web.txt
 python3 -m scripts.export_web_snapshot --require-model --keep-feeds --verify-model web/.parity.json
+npm ci --prefix web --no-audit --no-fund
 npm test --prefix web
 npm run build --prefix web
