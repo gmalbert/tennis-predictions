@@ -7,11 +7,21 @@ on:
   workflow_dispatch:  # allow manual trigger from GitHub UI
 
 permissions:
-  contents: write  # needed to commit updated CSVs back to the repo
+  contents: read
+
+concurrency:
+  group: daily-tennis-data
+  cancel-in-progress: false
 
 jobs:
   update:
+    if: github.ref_name == 'main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      revision: ${{ steps.commit.outputs.revision }}
+      feed_artifact: ${{ steps.feed_artifact.outputs.artifact-id }}
 
     steps:
       # ── 1. Checkout ────────────────────────────────────────────────────────
@@ -22,7 +32,7 @@ jobs:
       # ── 2. Python environment ──────────────────────────────────────────────
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
           cache: pip
 
       - name: Install dependencies
@@ -35,6 +45,9 @@ jobs:
       # rows newer than TML's latest date, filling TML's typical ~2-week lag.
       - name: Update TML data (current year + TD supplement)
         run: python update_tml_data.py --supplement
+
+      - name: Ingest current tennis-data.co.uk workbook
+        run: python ingest_tennis_data_co_uk.py --year "$(date -u +%Y)" || echo "[warn] tennis-data.co.uk ingestion unavailable — continuing"
 
       # ── 3b. Snapshot today's Flashscore pre-match odds ────────────────────
       # Appends one row per (match × bookmaker) to
@@ -52,6 +65,41 @@ jobs:
         env:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python fetch_odds_api.py || echo "[warn] Odds API fetch failed — continuing"
+
+      - name: Identify the provider budget month
+        id: provider-cache
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Matchstat budget and fixtures
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/matchstat
+          key: daily-matchstat-${{ steps.provider-cache.outputs.month }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: daily-matchstat-${{ steps.provider-cache.outputs.month }}-
+
+      - name: Capture scores, schedules, rankings and odds for the static dashboard
+        env:
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          BZZOIRO_KEY: ${{ secrets.BZZOIRO_KEY }}
+          LIVE_TENNIS_API_KEY: ${{ secrets.LIVE_TENNIS_API_KEY }}
+        run: python -m scripts.export_web_snapshot --fetch --feeds-only
+
+      - name: Save Matchstat budget and fixtures
+        if: always() && steps.provider-cache.outputs.month != ''
+        uses: actions/cache/save@v4
+        with:
+          path: cache/matchstat
+          key: daily-matchstat-${{ steps.provider-cache.outputs.month }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Pass the daily snapshot to the deploy job
+        id: feed_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-feeds-${{ github.run_attempt }}
+          path: web/public/snapshot/feeds.json
+          if-no-files-found: error
+          retention-days: 7
+
       # ── 4. Rebuild feature matrix ──────────────────────────────────────────
       # Reads all TML files 2020-present, computes rolling ELO, serve stats,
       # recent form, etc. and writes data_files/features_2020_present.parquet
@@ -81,21 +129,35 @@ jobs:
       # ── 7. Commit any changes ──────────────────────────────────────────────
       # Only creates a commit if files actually changed.
       - name: Commit updated data
+        id: commit
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add tml-data/2026.csv \
-                  tml-data/2026_challenger.csv \
+          current_year=$(date -u +%Y)
+          git add tml-data/"${current_year}.csv" \
+                  tml-data/"${current_year}_challenger.csv" \
                   tml-data/ongoing_tourneys.csv \
                   data_files/features_2020_present.parquet \
                   data_files/tennis_predictor.pkl \
                   data_files/prediction_backlog.parquet \
-                  data_files/2026.xlsx \
                   data_files/flashscore_odds_history.csv \
                   data_files/odds_api_today.json \
-                  data_files/best_bets_today.json \
-                  || true
+                  data_files/best_bets_today.json
+          if [ -f "data_files/${current_year}.xlsx" ]; then
+            git add "data_files/${current_year}.xlsx"
+          fi
           # Only commit if there's actually something staged
           git diff --cached --quiet || \
             git commit -m "chore: daily data update $(date -u +%Y-%m-%d)"
           git push
+          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: update
+    uses: ./.github/workflows/deploy_static.yml
+    with:
+      data_revision: ${{ needs.update.outputs.revision }}
+      feed_artifact: ${{ needs.update.outputs.feed_artifact }}
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

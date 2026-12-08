@@ -12,9 +12,7 @@ __pycache__/
 tennis_atp/
 models/
 *.pkl
-
-# Streamlit secrets
-.streamlit/secrets.toml
+!data_files/tennis_predictor.pkl
 
 # VS Code workspace and settings
 *.code-workspace
@@ -34,3 +32,18 @@ Thumbs.db
 #data_files/
 
 cache/
+
+# Large third-party research datasets (downloaded locally, never committed)
+data_files/external/
+data_files/kaggle_tennis/
+
+# React build and generated snapshots
+/web/node_modules/
+/web/dist/
+/web/public/snapshot/
+/web/.wrangler/
+/web/.parity.json
+
+# Agent tooling and test caches
+.commandcode/
+.pytest_cache/
