@@ -26,7 +26,7 @@ npm ci --prefix web
 npm run dev --prefix web
 ```
 
-GitHub Actions captures the production data, builds the dashboard, and publishes it to Cloudflare daily.
+The nightly GitHub Actions workflow captures provider data and commits it to `main`; Cloudflare's connected build regenerates the static snapshots offline and publishes the dashboard.
 
 ## Tech Stack
 

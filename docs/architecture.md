@@ -1,7 +1,7 @@
 # Tennis Predictions — Architecture
 
 ## Overview
-React dashboard predicting ATP/WTA match outcomes and surfacing betting value. GitHub Actions collects provider data, trains the match model, and builds the static snapshots. Cloudflare serves the published build.
+React dashboard predicting ATP/WTA match outcomes and surfacing betting value. GitHub Actions collects provider data and trains the match model nightly, committing the artifacts to `main`; Cloudflare's connected build regenerates the static snapshots offline and serves the published build.
 
 ## Data Flow
 ```

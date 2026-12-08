@@ -19,9 +19,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    outputs:
-      revision: ${{ steps.commit.outputs.revision }}
-      feed_artifact: ${{ steps.feed_artifact.outputs.artifact-id }}
 
     steps:
       # ── 1. Checkout ────────────────────────────────────────────────────────
@@ -91,15 +88,6 @@ jobs:
           path: cache/matchstat
           key: daily-matchstat-${{ steps.provider-cache.outputs.month }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Pass the daily snapshot to the deploy job
-        id: feed_artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: dashboard-feeds-${{ github.run_attempt }}
-          path: web/public/snapshot/feeds.json
-          if-no-files-found: error
-          retention-days: 7
-
       # ── 4. Rebuild feature matrix ──────────────────────────────────────────
       # Reads all TML files 2020-present, computes rolling ELO, serve stats,
       # recent form, etc. and writes data_files/features_2020_present.parquet
@@ -127,7 +115,10 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
 
       # ── 7. Commit any changes ──────────────────────────────────────────────
-      # Only creates a commit if files actually changed.
+      # Only creates a commit if files actually changed. The push triggers
+      # Cloudflare's connected build, which regenerates the remaining static
+      # snapshots offline from these artifacts and deploys the dashboard.
+      # feeds.json rides along so the deployed build has the day's fixtures.
       - name: Commit updated data
         id: commit
         run: |
@@ -142,7 +133,8 @@ jobs:
                   data_files/prediction_backlog.parquet \
                   data_files/flashscore_odds_history.csv \
                   data_files/odds_api_today.json \
-                  data_files/best_bets_today.json
+                  data_files/best_bets_today.json \
+                  web/public/snapshot/feeds.json
           if [ -f "data_files/${current_year}.xlsx" ]; then
             git add "data_files/${current_year}.xlsx"
           fi
@@ -150,14 +142,8 @@ jobs:
           git diff --cached --quiet || \
             git commit -m "chore: daily data update $(date -u +%Y-%m-%d)"
           git push
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  deploy:
-    needs: update
-    uses: ./.github/workflows/deploy_static.yml
-    with:
-      data_revision: ${{ needs.update.outputs.revision }}
-      feed_artifact: ${{ needs.update.outputs.feed_artifact }}
-    secrets:
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # Cloudflare's connected build picks the push up from here: it installs
+      # requirements-web.txt, regenerates the derived snapshots offline, and
+      # publishes the static dashboard. Nothing is pushed from GitHub Actions
+      # to Cloudflare, and no provider secrets exist on the Cloudflare side.

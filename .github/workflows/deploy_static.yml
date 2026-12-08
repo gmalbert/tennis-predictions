@@ -1,34 +1,24 @@
 name: Static tennis dashboard
 
+# Validation only: proves a PR can regenerate the static snapshot offline and
+# bundle the dashboard. Publishing never happens here — Cloudflare's connected
+# build deploys the production site from the nightly data commits on main.
 on:
   pull_request:
     paths:
       - "web/**"
       - "scripts/export_*static*.py"
       - "scripts/export_web_snapshot.py"
+      - "scripts/build_cloudflare.sh"
       - "predict.py"
       - "train.py"
       - "features.py"
       - "tennis_analytics/**"
       - "requirements.txt"
+      - "requirements-web.txt"
       - ".github/workflows/deploy_static.yml"
       - ".github/workflows/update_data.yml"
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      data_revision:
-        description: "Commit created or verified by the daily data job"
-        type: string
-        required: true
-      feed_artifact:
-        description: "Artifact ID from the daily data job"
-        type: string
-        required: true
-    secrets:
-      CLOUDFLARE_ACCOUNT_ID:
-        required: false
-      CLOUDFLARE_API_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -40,7 +30,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.data_revision || github.ref }}
           persist-credentials: false
 
       - uses: actions/setup-python@v5
@@ -65,43 +54,10 @@ jobs:
             python train.py --no-nn
           fi
 
-      - name: Use the daily provider snapshot
-        if: inputs.feed_artifact != ''
-        uses: actions/download-artifact@v5
-        with:
-          artifact-ids: ${{ inputs.feed_artifact }}
-          merge-multiple: true
-          path: web/public/snapshot
-
       - name: Export and verify static dashboard data
-        env:
-          DAILY_DATA_REVISION: ${{ inputs.data_revision }}
         run: |
-          if [ -n "$DAILY_DATA_REVISION" ]; then
-            test -s web/public/snapshot/feeds.json
-          fi
+          test -s web/public/snapshot/feeds.json
           python -m scripts.export_web_snapshot --require-model --keep-feeds --verify-model web/.parity.json
           npm test --prefix web
           npm run build --prefix web
-
-      - name: Configure deploy authentication
-        if: inputs.data_revision != '' && inputs.feed_artifact != '' && github.ref_name == 'main'
-        id: deploy
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          if [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "configured=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::Cloudflare credentials are missing. The static build completed and production deployment was skipped."
-          fi
-
-      - name: Publish to Cloudflare
-        if: steps.deploy.outputs.configured == 'true'
-        working-directory: web
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID || secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --yes wrangler@4.170.0 deploy --config wrangler.jsonc
 

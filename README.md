@@ -98,20 +98,19 @@ tennis-predictions/
 ## CI and Cloudflare deployment
 
 `update_data.yml` is scheduled daily at 05:00 UTC. It refreshes provider feeds,
-match history, training data, and the forecast backlog, then calls
-`deploy_static.yml` with the same run's feed artifact and data revision.
-Scores and schedules show the capture time. A score marked live at capture may
-have changed since the snapshot. The browser derives interactive forecasts and
-scoring from published assets. Pull-request builds use saved data. The weekly
-preview reads the output of the daily job.
+match history, training data, and the forecast backlog, then commits everything
+to `main` — including `web/public/snapshot/feeds.json`, the day's fixture feed.
+That push triggers Cloudflare's connected build, which runs
+`scripts/build_cloudflare.sh`: install `requirements-web.txt`, regenerate the
+remaining snapshots offline from the committed artifacts, verify model parity,
+test, and publish `web/dist` as static assets. Scores and schedules show the
+capture time. A score marked live at capture may have changed since the
+snapshot. The browser derives interactive forecasts and scoring from published
+assets. The weekly preview reads the output of the daily job.
 
-Set the repository variable `CLOUDFLARE_ACCOUNT_ID` and the repository secret
-`CLOUDFLARE_API_TOKEN` with Workers Scripts Edit permission for that account.
-The workflow publishes `web/dist` to the assets-only `tennis-predictions`
-Cloudflare Worker on `main`. Use **Daily Data Update** on `main` for an on-demand
-refresh and deployment. Configure the Cloudflare hostname or custom domain
-on that Worker. Provider credentials belong in GitHub Actions secrets. The
-deployment uses display-ready JSON and tree parameters served by Cloudflare.
+Cloudflare holds no provider credentials — every API key stays in GitHub
+Actions secrets, and the connected build performs no provider calls. Production
+deploys follow the nightly data commits; pull requests get preview builds only.
 
 ## 📚 Documentation
 See the `docs/` folder for deeper guides — data acquisition, feature
