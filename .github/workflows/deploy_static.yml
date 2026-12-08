@@ -1,0 +1,63 @@
+name: Static tennis dashboard
+
+# Validation only: proves a PR can regenerate the static snapshot offline and
+# bundle the dashboard. Publishing never happens here — Cloudflare's connected
+# build deploys the production site from the nightly data commits on main.
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "scripts/export_*static*.py"
+      - "scripts/export_web_snapshot.py"
+      - "scripts/build_cloudflare.sh"
+      - "predict.py"
+      - "train.py"
+      - "features.py"
+      - "tennis_analytics/**"
+      - "requirements.txt"
+      - "requirements-web.txt"
+      - ".github/workflows/deploy_static.yml"
+      - ".github/workflows/update_data.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          npm ci --prefix web --no-audit --no-fund
+
+      - name: Prepare prediction model
+        run: |
+          if [ ! -s data_files/tennis_predictor.pkl ]; then
+            python train.py --no-nn
+          fi
+
+      - name: Export and verify static dashboard data
+        run: |
+          test -s web/public/snapshot/feeds.json
+          python -m scripts.export_web_snapshot --require-model --keep-feeds --verify-model web/.parity.json
+          npm test --prefix web
+          npm run build --prefix web
+

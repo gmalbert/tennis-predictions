@@ -1,0 +1,60 @@
+name: OddsHarvester Shadow Snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "UTC date to scrape (YYYYMMDD)"
+        required: true
+        default: "20260721"
+
+permissions:
+  contents: read
+
+jobs:
+  shadow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install project and shadow dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install oddsharvester
+          python -m playwright install --with-deps chromium
+
+      - name: Scrape OddsHarvester snapshot
+        run: |
+          oddsharvester upcoming \
+            -s tennis \
+            -d "${{ inputs.date }}" \
+            -m match_winner \
+            --headless \
+            --concurrency 1 \
+            --request-delay 2 \
+            -f json \
+            -o "data_files/oddsharvester_raw_${{ inputs.date }}"
+
+      - name: Normalize and join shadow data
+        run: |
+          python oddsharvester_adapter.py \
+            --input "data_files/oddsharvester_raw_${{ inputs.date }}.json" \
+            --output "data_files/oddsharvester_normalized_${{ inputs.date }}.csv"
+          python shadow_odds_pipeline.py \
+            --odds "data_files/oddsharvester_normalized_${{ inputs.date }}.csv" \
+            --tml tml-data/2026.csv tml-data/2026_challenger.csv \
+            --output-dir "data_files/odds_shadow_${{ inputs.date }}"
+
+      - name: Upload shadow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: oddsharvester-shadow-${{ inputs.date }}
+          path: |
+            data_files/oddsharvester_raw_${{ inputs.date }}.json
+            data_files/oddsharvester_normalized_${{ inputs.date }}.csv
+            data_files/odds_shadow_${{ inputs.date }}/

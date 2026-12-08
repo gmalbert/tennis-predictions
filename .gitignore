@@ -12,9 +12,7 @@ __pycache__/
 tennis_atp/
 models/
 *.pkl
-
-# Streamlit secrets
-.streamlit/secrets.toml
+!data_files/tennis_predictor.pkl
 
 # VS Code workspace and settings
 *.code-workspace
@@ -34,3 +32,21 @@ Thumbs.db
 #data_files/
 
 cache/
+
+# Large third-party research datasets (downloaded locally, never committed)
+data_files/external/
+data_files/kaggle_tennis/
+
+# React build and generated snapshots. feeds.json is committed nightly by the
+# data workflow so Cloudflare's connected build has the day's fixtures; every
+# other snapshot is regenerated offline at build time.
+/web/node_modules/
+/web/dist/
+/web/public/snapshot/*
+!/web/public/snapshot/feeds.json
+/web/.wrangler/
+/web/.parity.json
+
+# Agent tooling and test caches
+.commandcode/
+.pytest_cache/

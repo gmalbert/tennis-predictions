@@ -444,7 +444,7 @@ def main() -> None:
         description="Download & convert tennis-data.co.uk Excel files to Sackmann CSV schema"
     )
     parser.add_argument("--year",       type=int, default=None,
-                        help="Single year to process (default: 2025)")
+                        help="Single year to process (default: current UTC year)")
     parser.add_argument("--year-range", type=int, nargs=2, metavar=("START", "END"),
                         help="Inclusive year range, e.g. --year-range 2020 2025")
     parser.add_argument("--copy-to-atp", action="store_true",
@@ -456,7 +456,7 @@ def main() -> None:
     if args.year_range:
         years = list(range(args.year_range[0], args.year_range[1] + 1))
     else:
-        years = [args.year or 2025]
+        years = [args.year or pd.Timestamp.now(tz="UTC").year]
 
     all_dfs = []
     for y in years:

@@ -20,6 +20,7 @@ Usage:
 import argparse
 import json
 import os
+import time
 from datetime import datetime, timezone
 
 import requests
@@ -61,23 +62,17 @@ TENNIS_SPORTS = [
 
 
 def _get_api_key() -> str:
-    """Load ODDS_API_KEY from env, .env file, or Streamlit secrets."""
+    """Load ODDS_API_KEY from the environment or the project .env file."""
     key = os.environ.get("ODDS_API_KEY", "")
     if not key:
         env_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
         if os.path.exists(env_path):
-            with open(env_path) as fh:
+            with open(env_path, encoding="utf-8-sig") as fh:
                 for line in fh:
                     line = line.strip()
                     if line.startswith("ODDS_API_KEY="):
                         key = line.split("=", 1)[1].strip().strip("\"'")
                         break
-    if not key:
-        try:
-            import streamlit as st
-            key = st.secrets.get("ODDS_API_KEY", "")
-        except Exception:
-            pass
     return key
 
 
@@ -168,6 +163,7 @@ def fetch_active_tennis_odds(api_key: str, verbose: bool = False) -> list[dict]:
                         best_overround = overround
                         dp1, dp2 = _devig(o1_odds, o2_odds)
                         best_bk = {
+                            "match_id":       str(event.get("id", "")),
                             "player1":        p1,
                             "player2":        p2,
                             "player1_odds":   o1_odds,
@@ -178,6 +174,8 @@ def fetch_active_tennis_odds(api_key: str, verbose: bool = False) -> list[dict]:
                             "overround":      round(best_overround, 4),
                             "commence_time":  ct,
                             "sport_key":      sport_key,
+                            "source":         "the_odds_api",
+                            "observed_at":    datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
                         }
 
             if best_bk:
@@ -198,8 +196,7 @@ def main(dry_run: bool = False, verbose: bool = False) -> int:
     """Fetch odds and write to OUT_FILE. Returns number of matches written."""
     api_key = _get_api_key()
     if not api_key:
-        print("[error] ODDS_API_KEY not set. "
-              "Add it to .env or .streamlit/secrets.toml.")
+        print("[error] ODDS_API_KEY not set. Set the environment variable or add it to .env.")
         return 0
 
     now_utc  = datetime.now(timezone.utc)
@@ -241,18 +238,58 @@ def main(dry_run: bool = False, verbose: bool = False) -> int:
     return len(matches)
 
 
+def poll_live_tennis_odds(
+    interval: int = 120,
+    max_polls: int | None = None,
+    output_file: str = os.path.join(DATA_DIR, "live_odds_observations.jsonl"),
+) -> int:
+    """Poll active in-play/pre-match prices and persist every observation."""
+    api_key = _get_api_key()
+    if not api_key:
+        raise RuntimeError("ODDS_API_KEY is required for live polling")
+    os.makedirs(os.path.dirname(output_file) or ".", exist_ok=True)
+    polls = observations = 0
+    while max_polls is None or polls < max_polls:
+        try:
+            matches = fetch_active_tennis_odds(api_key)
+        except (requests.RequestException, ValueError) as exc:
+            # Since fetch_active_tennis_odds aborts on failed or malformed
+            # responses, one bad poll must not end the observation session.
+            # Error detail stays sanitized: request URLs embed the API key.
+            detail = type(exc).__name__
+            if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                detail += f" {exc.response.status_code}"
+            print(f"[warn] live poll failed ({detail}); retrying next interval", flush=True)
+            matches = None
+        if matches is not None:
+            with open(output_file, "a", encoding="utf-8") as handle:
+                for match in matches:
+                    handle.write(json.dumps(match) + "\n")
+                    observations += 1
+        polls += 1
+        if max_polls is None or polls < max_polls:
+            time.sleep(max(5, int(interval)))
+    return observations
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Fetch today's tennis odds from The Odds API and cache locally."
     )
     parser.add_argument("--dry-run",  action="store_true", help="Print only, do not write")
     parser.add_argument("--verbose",  action="store_true", help="Show per-match detail")
+    parser.add_argument("--live", action="store_true", help="Poll live odds observations")
+    parser.add_argument("--interval", type=int, default=120, help="Live poll interval in seconds")
+    parser.add_argument("--polls", type=int, default=None, help="Stop live mode after this many polls")
     args = parser.parse_args()
-    try:
-        main(dry_run=args.dry_run, verbose=args.verbose)
-    except (requests.RequestException, ValueError) as exc:
-        # Request exception messages can contain the API key in the URL.
-        detail = type(exc).__name__
-        if isinstance(exc, requests.HTTPError) and exc.response is not None:
-            detail += f" {exc.response.status_code}"
-        parser.exit(1, f"[error] Odds API snapshot not updated ({detail}); existing cache kept.\n")
+    if args.live:
+        poll_live_tennis_odds(interval=args.interval, max_polls=args.polls)
+    else:
+        try:
+            main(dry_run=args.dry_run, verbose=args.verbose)
+        except (requests.RequestException, ValueError) as exc:
+            # Request exception messages can contain the API key in the URL.
+            detail = type(exc).__name__
+            if isinstance(exc, requests.HTTPError) and exc.response is not None:
+                detail += f" {exc.response.status_code}"
+            parser.exit(1, f"[error] Odds API snapshot not updated ({detail}); existing cache kept.\n")

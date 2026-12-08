@@ -21,7 +21,7 @@ The docs cover:
 | `04_modeling.md` | Completed | Model descriptions align with repo intentions, but script names may need alignment. |
 | `05_scheduling.md` | Needs update | Good scheduler coverage, but mentions `tennis_schedule.py` which is absent. |
 | `06_odds_integration.md` | Needs update | Strong concept, but actual implementation is in `bzzoiro_api.py` / `matchstat_api.py` not `odds_api.py`. |
-| `07_layout.md` | Needs review | UI page list is useful, but should be verified against the actual Streamlit app. |
+| `07_layout.md` | Current | Describes the 11 tabs and their controls in the React dashboard. |
 | `08_general_considerations.md` | Needs update | Deployment notes are solid, but file/script references like `setup_data.py` and `tennis_predictor.py` are outdated. |
 | `09_data_strategy.md` | Completed | Effective source strategy and scraper status; may need minor alignment with current repo state. |
 | `10_copilot_instructions.md` | Completed | Clear coding rules and repo-specific conventions. |
@@ -29,7 +29,7 @@ The docs cover:
 
 ## Completed from the docs review
 
-- Confirmed that the repository has the main data pipeline scripts: `update_tml_data.py`, `ingest_tennis_data_co_uk.py`, `enrich_with_odds.py`, `features.py`, `train.py`, `predict.py`, `predictions.py`, `bzzoiro_api.py`, and `matchstat_api.py`.
+- Confirmed that the repository has the main data pipeline scripts: `update_tml_data.py`, `ingest_tennis_data_co_uk.py`, `enrich_with_odds.py`, `features.py`, `train.py`, `predict.py`, `scripts/export_web_snapshot.py`, `bzzoiro_api.py`, and `matchstat_api.py`.
 - Verified that the `features.py` bug fix was applied and compiled successfully.
 - Confirmed that the docs are broadly aligned with the repository's purpose and architecture.
 - Noted that the docs are missing a dedicated task tracker; this file fills that gap.
@@ -44,7 +44,7 @@ The docs cover:
    - `docs/06_odds_integration.md` refers to `odds_api.py`, but the repo has `bzzoiro_api.py` and `matchstat_api.py` instead.
    - `docs/04_modeling.md` and other docs mention `tennis_predictor.py`, which is missing.
 
-2. [ ] Audit and/or implement the full Streamlit page set described in `docs/07_layout.md`.
+2. [x] Audit the React dashboard tabs described in `docs/07_layout.md`.
    - The app should verify whether all 7 pages exist and work as described.
    - If pages are missing, add them or update docs to reflect the actual UI.
 

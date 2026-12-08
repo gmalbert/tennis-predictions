@@ -1,0 +1,224 @@
+[
+    {
+        "scraped_date": "2026-07-21 21:01:04 UTC",
+        "match_date": "2026-07-21 22:05:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/fontes-damorim-francisco-nVeemGN8/zarate-carlos-maria-8WEmZwq6/#0f4a3tC7",
+        "home_team": "Fontes Damorim F.",
+        "away_team": "Zarate C. M.",
+        "league_name": "ITF Men - Singles M25 Sao Paulo",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "11.00",
+                "player_2": "1.02",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:01:16 UTC",
+        "match_date": "2026-07-21 21:30:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/draxl-liam-IiUa42eG/hurrion-millen-IcTmRIBf/#pWPltQfL",
+        "home_team": "Hurrion M.",
+        "away_team": "Draxl L.",
+        "league_name": "Challenger Men - Singles Winnipeg",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "3.85",
+                "player_2": "1.23",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:01:29 UTC",
+        "match_date": "2026-07-21 21:30:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/matsuoka-hayato-WjZyerek/milavsky-daniel-QFuNOiRL/#t2BKz4Ir",
+        "home_team": "Matsuoka H.",
+        "away_team": "Milavsky D.",
+        "league_name": "Challenger Men - Singles Winnipeg",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "2.20",
+                "player_2": "1.60",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:01:44 UTC",
+        "match_date": "2026-07-21 21:40:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/chan-duncan-WbPnrHPc/mccabe-james-2uDohcK5/#W8ZfKrY1",
+        "home_team": "McCabe J.",
+        "away_team": "Chan D.",
+        "league_name": "Challenger Men - Singles Winnipeg",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "1.50",
+                "player_2": "2.40",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:01:57 UTC",
+        "match_date": "2026-07-21 23:00:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/mochizuki-shintaro-KrwvlzXb/sekulic-philip-Wtdzeazm/#Cn1ab4kR",
+        "home_team": "Mochizuki S.",
+        "away_team": "Sekulic P.",
+        "league_name": "Challenger Men - Singles Winnipeg",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "1.30",
+                "player_2": "3.15",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:02:09 UTC",
+        "match_date": "2026-07-21 23:00:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/holmgren-august-QTqxSQsj/johns-garrett-r9hKDU3U/#SCpHRQuS",
+        "home_team": "Holmgren A.",
+        "away_team": "Johns G.",
+        "league_name": "Challenger Men - Singles Winnipeg",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "1.26",
+                "player_2": "3.50",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:02:23 UTC",
+        "match_date": "2026-07-21 23:30:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/chavez-nicholson-rVnUD6PP/dong-lagaev-65maOelc/#nPymqeWj",
+        "home_team": "Dong E./Lagaev N.",
+        "away_team": "Chavez T./Nicholson S.",
+        "league_name": "ITF Women - Doubles W35 Saskatoon",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "1.66",
+                "player_2": "2.05",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:02:38 UTC",
+        "match_date": "2026-07-21 16:30:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/andre-seydina-h2Hth0eO/namigandet-tenguere-loic-fHakqmMJ/inplay-odds/#4t8ggH5c",
+        "home_team": "Andre S.",
+        "away_team": "Namigandet Tenguere L.",
+        "league_name": "ITF Men - Singles M15 Rognac",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "13.00",
+                "player_2": "1.04",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    },
+    {
+        "scraped_date": "2026-07-21 21:02:52 UTC",
+        "match_date": "2026-07-21 21:15:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/kabbaj-spiteri-6sR0zPpf/mcadoo-nagy-vVtyMGmh/#dvPeCtSp",
+        "home_team": "McAdoo R./Nagy A.",
+        "away_team": "Kabbaj Y./Spiteri D.",
+        "league_name": "Challenger Women - Doubles Palermo",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "1.44",
+                "player_2": "2.63",
+                "bookmaker_name": "bet365.us",
+                "period": "FullTime"
+            },
+            {
+                "player_1": "1.43",
+                "player_2": "2.65",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    }
+]

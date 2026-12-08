@@ -1,0 +1,49 @@
+name: Weekly Tennis Preview
+
+on:
+  schedule:
+    - cron: "0 11 * * 1"
+  workflow_dispatch:
+    inputs:
+      send_email:
+        description: "Send the generated report through configured SMTP secrets"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Generate paper preview
+        env:
+          NEWSLETTER_RECIPIENTS: ${{ secrets.NEWSLETTER_RECIPIENTS }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          SMTP_SENDER: ${{ secrets.SMTP_SENDER }}
+        run: |
+          SEND_FLAG=""
+          if [ "${{ inputs.send_email }}" = "true" ] || { [ "${{ github.event_name }}" = "schedule" ] && [ -n "$NEWSLETTER_RECIPIENTS" ]; }; then SEND_FLAG="--send"; fi
+          python scripts/generate_weekly_preview.py $SEND_FLAG
+      - uses: actions/upload-artifact@v4
+        with:
+          name: weekly-tennis-preview
+          path: data_files/weekly_preview.md
+      - name: Commit latest preview
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data_files/weekly_preview.md
+          git diff --cached --quiet || git commit -m "chore: weekly tennis preview"
+          git push

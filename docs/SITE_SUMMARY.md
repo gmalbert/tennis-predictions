@@ -4,7 +4,7 @@
 
 ## What This App Does
 
-Comprehensive ATP/WTA tennis match prediction system. Uses 1968–present historical data (TennisMyLife), builds Elo ratings and rolling surface-form features, trains an XGBoost classifier, and fetches live pre-match odds via Matchstat RapidAPI for edge calculations. The Streamlit UI shows today's matches, a match explorer, and Elo rankings.
+Comprehensive ATP/WTA tennis match prediction system. The Python pipeline uses TennisMyLife data, builds Elo ratings and surface-form features, compares candidate classifiers, and captures daily provider odds. The 11-tab React dashboard presents schedules, match predictions, rankings, and historical analytics.
 
 ## Quick Start
 
@@ -20,17 +20,19 @@ python update_tml_data.py           # Download current-year TennisMyLife CSV fil
 python features.py                  # Build feature matrix from 1968+ matches
 python train.py                     # Train XGBoost → tennis_predictor.pkl
 
-# 4. Run the app
-streamlit run predictions.py
+# 4. Generate the static data and run the dashboard
+python -m scripts.export_web_snapshot
+npm ci --prefix web
+npm run dev --prefix web
 ```
 
-GitHub Actions handles Steps 2–4 nightly via `update_data.yml`.
+The nightly GitHub Actions workflow captures provider data and commits it to `main`; Cloudflare's connected build regenerates the static snapshots offline and publishes the dashboard.
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| UI | Streamlit ≥1.51 (3-tab layout: Today, Match Explorer, Elo Rankings) |
+| UI | React, Vite, and Plotly, deployed as Cloudflare static assets |
 | ML | XGBoost 1.5+ classifier |
 | Historical data | TennisMyLife (1968–present, MIT-licensed) |
 | Live odds | Matchstat RapidAPI (500 calls/month budget) |
@@ -41,7 +43,8 @@ GitHub Actions handles Steps 2–4 nightly via `update_data.yml`.
 
 | File | Purpose |
 |---|---|
-| `predictions.py` | Entry point — 3 tabs: Today's Matches, Match Explorer, Elo Rankings |
+| `web/src/main.jsx` | React dashboard entry point |
+| `scripts/export_web_snapshot.py` | Generates data snapshots and exports the inference model |
 | `features.py` | Build feature matrix: Elo diff, surface form, H2H, rolling stats from 1968+ matches |
 | `train.py` | Train XGBoost, evaluate (AUC, Brier, log loss), save to `tennis_predictor.pkl` |
 | `predict.py` | Load trained model → generate live predictions for upcoming matches |
@@ -56,7 +59,7 @@ GitHub Actions handles Steps 2–4 nightly via `update_data.yml`.
 1. **Historical data**: TennisMyLife CSVs (1968–present) + tennis-data.co.uk odds (xlsx) → `features.py`
 2. **Feature engineering**: Elo seeding, rolling form per surface, H2H stats → `feature_matrix.parquet`
 3. **Training**: `train.py` → XGBoost → `tennis_predictor.pkl`
-4. **Live odds** (daily): `fetch_today_odds.py` → Matchstat RapidAPI (cached per day) → `predict.py`
+4. **Provider snapshots** (daily): Matchstat, Flashscore, The Odds API, and schedule feeds → `scripts/export_web_snapshot.py`
 5. **Edge calculation**: `enrich_with_odds.py` → model probability vs bookmaker implied probability
 6. **Export**: `scripts/export_best_bets.py` → `best_bets_today.json` (consumed by sports-picks-grid)
 
@@ -64,12 +67,14 @@ GitHub Actions handles Steps 2–4 nightly via `update_data.yml`.
 
 | Variable | Purpose | Required |
 |---|---|---|
-| `MATCHSTAT_API_KEY` | Matchstat via RapidAPI — live pre-match odds | Required for live odds |
-| `ODDS_API_KEY` | The Odds API — historical odds joins | Optional |
+| `RAPIDAPI_KEY` | Matchstat via RapidAPI — pre-match odds and ATP fixtures | Optional provider |
+| `ODDS_API_KEY` | The Odds API — supplementary odds | Optional provider |
+| `BZZOIRO_KEY` | Bzzoiro — fixture fallback, predictions, scores, and rankings | Optional provider |
+| `LIVE_TENNIS_API_KEY` | Live Tennis API — WTA schedule | Optional provider |
 
 ## Critical API Budget Rule
 
-**Matchstat API = 500 calls/month.** The per-day cache in `fetch_today_odds.py` is mandatory — never bypass it. If the monthly budget is exhausted, the app falls back to model-only predictions without live odds.
+**Matchstat API = 500 calls/month.** The daily job preserves the fixture cache and the usage file in `matchstat_api.py` across runs. The dashboard can show available fallback data when a provider is unavailable.
 
 ## Critical Conventions
 

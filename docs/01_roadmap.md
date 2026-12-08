@@ -2,11 +2,11 @@
 
 > Status: Roadmap structure is valid. Core data and feature tasks are implemented, but several referenced file names need alignment with the current repo.
 >
-> Completed: ATP/TML data acquisition, feature engineering, modeling pipeline, odds integration, and Streamlit app structure.
+> Completed: ATP/TML data acquisition, feature engineering, modeling pipeline, odds integration, and the React dashboard.
 >
 ## Tennis Analytics & Betting Platform
 
-A Streamlit-based web application for tennis match predictions, ELO rankings, live schedules, and value-bet identification.
+A React dashboard for tennis match predictions, Elo rankings, daily schedule snapshots, and value-bet research.
 
 ---
 
@@ -56,43 +56,42 @@ A Streamlit-based web application for tennis match predictions, ELO rankings, li
 | Value-bet calculator | Compare model probability to implied probability | [odds_integration.md](odds_integration.md) |
 | Bookie slip generator | Auto-generate high-confidence picks | [odds_integration.md](odds_integration.md) |
 
-## Phase 6 — Streamlit UI
+## Phase 6 — React Dashboard
 
 | Task | Description | Doc |
 |------|-------------|-----|
-| Today's Matches page | Live/upcoming matches with predictions | [layout.md](layout.md) |
-| Match Prediction page | Head-to-head predictor with confidence meter | [layout.md](layout.md) |
-| ELO Rankings page | Sortable rankings with surface breakdown | [layout.md](layout.md) |
-| Tournament Simulator | Bracket simulation | [layout.md](layout.md) |
-| Player Analysis page | Per-player ELO breakdown + H2H tool | [layout.md](layout.md) |
-| Prediction Backlog | Accuracy tracking of past predictions | [layout.md](layout.md) |
+| Today's Matches page | Daily ATP and WTA snapshots with predictions | [Dashboard layout](07_layout.md) |
+| Match Prediction page | Head-to-head predictor with confidence meter | [Dashboard layout](07_layout.md) |
+| ELO Rankings page | Sortable rankings with surface breakdown | [Dashboard layout](07_layout.md) |
+| Tournament Simulator | Bracket simulation | [Dashboard layout](07_layout.md) |
+| Player Analysis page | Per-player ELO breakdown + H2H tool | [Dashboard layout](07_layout.md) |
+| Prediction Backlog | Accuracy tracking of past predictions | [Dashboard layout](07_layout.md) |
 
 ## Phase 7 — Deployment & Maintenance
 
 | Task | Description | Doc |
 |------|-------------|-----|
-| Streamlit Cloud deployment | Auto-setup via `setup_data.py` | [general_considerations.md](general_considerations.md) |
-| Weekly model retraining | Cron/scheduled script to update ELOs and retrain | [general_considerations.md](general_considerations.md) |
-| Performance & caching | `@st.cache_resource` / `@st.cache_data` | [general_considerations.md](general_considerations.md) |
-| Legal & ethical considerations | Responsible gambling, data licensing | [general_considerations.md](general_considerations.md) |
+| Cloudflare deployment | Static files published by GitHub Actions | [Deployment](08_general_considerations.md) |
+| Daily model retraining | Update features and retrain during the daily data job | [Deployment](08_general_considerations.md) |
+| Performance & caching | Published snapshots and lazy-loaded browser assets | [Deployment](08_general_considerations.md) |
+| Legal & ethical considerations | Responsible gambling, data licensing | [Deployment](08_general_considerations.md) |
 
 ---
 
-## File Structure (Target)
+## File Structure
 
 ```
 tennis-predictions/
-├── predictions.py              # Main Streamlit app (entry point)
+├── web/                        # React dashboard and static Cloudflare build
+│   ├── src/main.jsx            # React application entry point
+│   └── wrangler.jsonc          # Cloudflare static assets configuration
 ├── requirements.txt
-├── setup_data.py               # Auto-download ATP data on first run
-├── tennis_predictor.py         # Model training pipeline
-├── tennis_schedule.py          # Live match schedule scraping
-├── odds_api.py                 # Odds API client + value bet calculator
-├── .streamlit/
-│   └── config.toml             # Streamlit theme config
+├── update_tml_data.py          # Download current historical match files
+├── train.py                    # Model training pipeline
+├── scripts/export_web_snapshot.py
 ├── data_files/
 │   └── logo.png
-├── tennis_atp/                 # Cloned at runtime (gitignored)
+├── tennis_atp/                 # Optional local data checkout (gitignored)
 │   ├── atp_matches_YYYY.csv
 │   └── atp_players.csv
 ├── docs/

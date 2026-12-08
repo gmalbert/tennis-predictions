@@ -74,7 +74,7 @@ tennis_atp/
 
 Used by `odds_api.py` to fetch upcoming match odds in real time. Requires `ODDS_API_KEY` env var.
 Free tier: 500 requests/month. Paid tiers available.
-Use for: model calibration, value-bet identification, live display in the Streamlit app.
+Use for: model calibration, value-bet identification, display in the daily React dashboard snapshot.
 
 ---
 

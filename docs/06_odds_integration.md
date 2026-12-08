@@ -398,21 +398,11 @@ def generate_bookie_slip(matches, predictions, player_names, elo):
 export ODDS_API_KEY="your_key_here"
 ```
 
-### Streamlit Secrets (for Streamlit Cloud)
+### GitHub Actions secret
 
-Create `.streamlit/secrets.toml`:
-
-```toml
-ODDS_API_KEY = "your_key_here"
-```
-
-Then access in code:
-
-```python
-import streamlit as st
-
-api_key = st.secrets.get("ODDS_API_KEY", os.environ.get("ODDS_API_KEY", ""))
-```
+For the daily pull, set ODDS_API_KEY as a GitHub Actions repository secret.
+Local runs can use the shell variable or the project .env file. The dashboard
+reads the prices included in the daily snapshot.
 
 ---
 

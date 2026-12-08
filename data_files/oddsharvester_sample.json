@@ -1,0 +1,18 @@
+[
+  {
+    "match_url": "https://www.oddsportal.com/tennis/example/",
+    "sport": "tennis",
+    "league": "ATP",
+    "kickoff": "2026-07-21T15:00:00Z",
+    "home_team": "Player One",
+    "away_team": "Player Two",
+    "scraped_at_utc": "2026-07-21T12:00:00Z",
+    "markets": [
+      {
+        "market": "match_winner",
+        "bookmaker": "ExampleBook",
+        "outcomes": [{"odds": "1.80"}, {"odds": 2.05}]
+      }
+    ]
+  }
+]

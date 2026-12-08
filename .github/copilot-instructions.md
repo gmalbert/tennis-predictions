@@ -3,8 +3,8 @@
 ## Project Overview
 
 **App name:** Tennis Predictions
-**Purpose:** Streamlit app predicting ATP/WTA match outcomes and surfacing betting value.
-**Entry point:** `streamlit run predictions.py`
+**Purpose:** React dashboard predicting ATP/WTA match outcomes and surfacing betting value.
+**Entry point:** `web/src/main.jsx`. Start the local dashboard with `npm run dev --prefix web` after generating the snapshot.
 **Part of:** Betting Oracle suite
 
 ---
@@ -13,25 +13,26 @@
 
 | Layer | Technology |
 |---|---|
-| UI | Streamlit (single-page, tabbed) |
+| UI | React and Plotly, built by Vite and served by Cloudflare |
 | ML | scikit-learn (match winner probability) |
 | Data | pandas, Parquet feature store, tennis-data.co.uk |
 | Odds | The Odds API, flashscore |
-| Config | python-dotenv (`.env` file) |
-| Python | 3.9+ |
+| Config | GitHub Actions repository secrets or local `.env` |
+| Build tooling | Python 3.13 and Node.js 24 |
 
 ---
 
 ## File Conventions
 
 ### Key files
-- `predictions.py` — entry point; sets `st.set_page_config` ONCE.
+- `web/src/main.jsx` — dashboard entry point and tab navigation.
+- `scripts/export_web_snapshot.py` — static data and model export.
 - `predict.py` — model loading and prediction logic.
 - `features.py` — feature engineering for match predictions.
-- `fetch_today_odds.py` — fetch today's live odds from The Odds API.
+- `fetch_today_odds.py` — capture today's Flashscore odds.
 - `ingest_tennis_data_co_uk.py` — ingest historical ATP/WTA match data.
 - `scraper_atp.py` — ATP tour data scraper.
-- `footer.py` — `add_betting_oracle_footer()` must be called at page bottom.
+- `web/src/ui.jsx` — shared dashboard controls and Betting Oracle footer.
 - `scripts/export_best_bets.py` — exports `data_files/best_bets_today.json` for Sports Picks Grid.
 
 ### Data files
@@ -63,11 +64,11 @@
 
 ## Coding Conventions
 
-- `st.set_page_config()` called ONCE in `predictions.py` only
-- Use `width='stretch'` for dataframes/charts
+- Reuse the shared table and chart components in `web/src/ui.jsx`.
+- Fetch provider data in the daily workflow and read the published snapshots in the browser.
 - `DATA_DIR = "data_files"` — reference all files relative to this
 - Wrap model loading and prediction in try/except
-- API keys via `python-dotenv`; never hardcode; `.env` is gitignored
+- Store API keys in GitHub Actions secrets or the gitignored `.env` file.
 - Guard against missing feature columns before calling model predict
 
 ---

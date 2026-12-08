@@ -127,7 +127,8 @@ This is intentionally **not automated in CI** because tennis-data.co.uk only pub
 
 **Host:** `tennis-api-atp-wta-itf.p.rapidapi.com`  
 **Plan:** BASIC ($0/month, 500 requests/month)  
-**Key storage:** `.env` → `RAPIDAPI_KEY` and `.streamlit/secrets.toml` → `RAPIDAPI_KEY`  
+**Key storage:** `RAPIDAPI_KEY` in the local `.env` file or GitHub Actions repository secrets
+
 **Client:** `matchstat_api.py`
 
 > **Status:** integrated in UI; caching prevents duplicate calls; monthly usage logged.
@@ -148,7 +149,7 @@ This is intentionally **not automated in CI** because tennis-data.co.uk only pub
 | H2H lookups (cached permanently per pair) | 0–10 | ~100 |
 | **Reserve** | — | **~340** |
 
-- No call is made if there are no upcoming singles matches (`has_upcoming_matches()` guard)
+- The daily job captures today's fixtures, with Matchstat responses cached by calendar date.
 - Fixture responses cached to `cache/matchstat/fixtures_atp_YYYY-MM-DD.json`
 - H2H responses cached to `cache/matchstat/h2h_{id_lo}_{id_hi}.json` until invalidated
 
@@ -178,12 +179,10 @@ Matchstat provides richer pre-match odds (moneyline + totals + handicap + set sc
   ├── update_tml_data.py      re-downloads 2026.csv, 2026_challenger.csv, ongoing_tourneys.csv
   ├── features.py             recomputes rolling ELO, serve stats, recent form
   │                           → data_files/features_2020_present.parquet
-  └── git commit + push       only if any file changed
-
-Streamlit app — on page load
-  │
-  └── matchstat_api.py        reads today's fixture cache (or fetches once if stale)
-                              returns upcoming matches + pre-match odds
+  ├── export_web_snapshot.py  captures fixtures, scores, prices, and rankings
+  ├── train.py                trains and saves the model
+  ├── compute_backlog.py      updates the forecast backlog
+  └── deploy_static.yml       builds the dashboard and sends static assets to Cloudflare
 ```
 
 ---
@@ -201,7 +200,7 @@ tml-data/
 
 data_files/
   2020.xlsx … 2025.xlsx                      raw tennis-data.co.uk files
-  features_2020_present.parquet              output of features.py; read by predictions.py
+  features_2020_present.parquet              output of features.py; read by scripts/export_web_snapshot.py
 
 cache/                                       gitignored
   matchstat/

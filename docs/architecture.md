@@ -1,27 +1,23 @@
 # Tennis Predictions — Architecture
 
 ## Overview
-Streamlit app predicting ATP/WTA match outcomes and surfacing betting value. A scikit-learn model is trained on a Parquet feature store built from tennis-data.co.uk historical data. Odds are fetched from The Odds API.
+React dashboard predicting ATP/WTA match outcomes and surfacing betting value. GitHub Actions collects provider data and trains the match model nightly, committing the artifacts to `main`; Cloudflare's connected build regenerates the static snapshots offline and serves the published build.
 
 ## Data Flow
 ```
-tennis-data.co.uk (historical CSV — ATP/WTA)
+TennisMyLife match history and tennis-data.co.uk odds
         ↓
-ingest_tennis_data_co_uk.py
+update_tml_data.py and ingest_tennis_data_co_uk.py
         ↓
-data_files/features_2020_present.parquet (pre-computed feature store)
+features.py → data_files/features_2020_present.parquet
         ↓
-features.py → feature engineering (surfaces, form, H2H, serve/return stats)
+train.py → data_files/tennis_predictor.pkl
         ↓
-data_files/tennis_predictor.pkl (trained scikit-learn model)
+export_web_snapshot.py ← daily schedule and odds snapshot + prediction backlog
         ↓
-predict.py → match winner probability
+Vite build → web/dist → Cloudflare static assets
         ↓
-fetch_today_odds.py → The Odds API (ATP/WTA lines)
-        ↓
-predictions.py (Streamlit entry) → tabbed UI
-        ↓
-scripts/export_best_bets.py → data_files/best_bets_today.json
+web/src/main.jsx loads snapshots and runs interactive calculations in the browser
 ```
 
 ## ML Model
@@ -47,13 +43,14 @@ scripts/export_best_bets.py → data_files/best_bets_today.json
 | ATP/WTA API | Live serve/return stats | None (scraper) |
 
 ## Key Components
-- `predictions.py` — entry, `st.set_page_config`
+- `web/src/main.jsx` — React entry point and dashboard navigation
+- `scripts/export_web_snapshot.py` — build-time data and model export
 - `predict.py` — model loading and prediction logic
 - `features.py` — feature engineering from parquet store
-- `fetch_today_odds.py` — fetch today's odds from The Odds API
+- `fetch_today_odds.py` and `fetch_odds_api.py` — daily provider odds snapshots
 - `ingest_tennis_data_co_uk.py` — ingest historical match data
 - `scraper_atp.py` — ATP tour data scraper
-- `footer.py` — `add_betting_oracle_footer()`
+- `web/src/ui.jsx` — shared dashboard components and footer
 - `scripts/export_best_bets.py` — exports `best_bets_today.json`
 
 ## Edge Calculation
