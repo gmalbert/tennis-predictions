@@ -1,0 +1,23 @@
+{
+  "generated_at_utc": "2026-07-21T23:35:29.738709+00:00",
+  "input_odds_files": [
+    "data_files\\oddsharvester_odds_normalized_20260721.csv",
+    "data_files\\oddsharvester_bastad_match_normalized_2026.csv"
+  ],
+  "input_tml_files": [
+    "tml-data\\2026.csv",
+    "tml-data\\2026_challenger.csv"
+  ],
+  "odds_rows": 12,
+  "unique_matches": 10,
+  "unique_bookmakers": 3,
+  "status_counts": {
+    "no_result_yet": 5,
+    "doubles_or_team": 3,
+    "unresolved_player": 2,
+    "matched_result": 2
+  },
+  "matched_result_rate": 0.16666666666666666,
+  "player_alias_rows": 902,
+  "ambiguous_aliases": 29
+}

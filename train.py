@@ -30,7 +30,9 @@ from sklearn.metrics import (
 from sklearn.neural_network import MLPClassifier
 from sklearn.tree import DecisionTreeClassifier
 
-from features import FEATURE_COLS, prepare_training_data
+from features import FEATURE_COLS, UNSIGNED_FEATURE_COLS, prepare_training_data
+from tennis_analytics.modeling import IsotonicCalibratedModel, SurfaceSpecificEnsemble
+from tennis_analytics.validation import expanding_tournament_splits, player_leakage_audit, probability_metrics
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
 DATA_DIR   = "data_files"
@@ -51,6 +53,20 @@ def elo_baseline(X_test: np.ndarray, y_test: np.ndarray) -> dict:
     ll      = float(log_loss(y_test, np.clip(proba, 1e-7, 1 - 1e-7)))
     print(f"ELO-only baseline : acc={acc:.2%}  auc={auc:.3f}  brier={brier:.4f}  logloss={ll:.4f}")
     return {"accuracy": acc, "auc": auc, "brier": brier, "log_loss": ll}
+
+
+def surface_elo_baseline(X_test: np.ndarray, y_test: np.ndarray) -> dict:
+    """Probabilistic surface-adjusted Elo baseline for the release audit."""
+    index = FEATURE_COLS.index("surface_elo_diff")
+    difference = X_test[:, index]
+    probability = 1.0 / (1.0 + 10.0 ** (-difference / 400.0))
+    prediction = (probability >= 0.5).astype(int)
+    return {
+        "accuracy": float(accuracy_score(y_test, prediction)),
+        "auc": float(roc_auc_score(y_test, probability)),
+        "brier": float(brier_score_loss(y_test, probability)),
+        "log_loss": float(log_loss(y_test, probability)),
+    }
 
 
 # ── Section 2 — Scikit-learn + XGBoost models ─────────────────────────────────
@@ -131,6 +147,16 @@ def train_all_models(
         print("XGBoost not installed — pip install xgboost")
 
     # ---- Neural Network (optional — slow) ----
+    if "surface_enc" in feature_names:
+        surface_model = SurfaceSpecificEnsemble(feature_names.index("surface_enc"))
+        surface_model.fit(X_train, y_train)
+        surface_scores = _score_model(surface_model, X_test, y_test)
+        results["Surface Ensemble"] = {"model": surface_model, **surface_scores}
+        print(
+            f"Surface Ensemble   : acc={surface_scores['accuracy']:.2%}  "
+            f"auc={surface_scores['auc']:.3f}  brier={surface_scores['brier']:.4f}"
+        )
+
     if train_nn:
         nn = MLPClassifier(
             hidden_layer_sizes=(64, 32),
@@ -148,9 +174,9 @@ def train_all_models(
     print("\n" + "=" * 60)
     print(f"{'MODEL':<20} {'ACC':>7} {'AUC':>7} {'BRIER':>8} {'LOGLOSS':>9}")
     print("-" * 60)
-    best_acc = max(v["accuracy"] for v in results.values())
+    best_loss = min(v["log_loss"] for v in results.values())
     for name, data in results.items():
-        marker = " <--" if data["accuracy"] == best_acc else ""
+        marker = " <--" if data["log_loss"] == best_loss else ""
         print(
             f"  {name:<20} {data['accuracy']:>6.2%} {data['auc']:>7.3f}"
             f" {data['brier']:>8.4f} {data['log_loss']:>9.4f}{marker}"
@@ -169,7 +195,7 @@ def save_best_model(
     output_path: str = MODEL_PATH,
 ) -> str:
     """Persist the best model (by accuracy) + full evaluation data to a pickle file."""
-    best_name = max(results, key=lambda k: results[k]["accuracy"])
+    best_name = min(results, key=lambda k: results[k]["log_loss"])
     best      = results[best_name]
     best_model = best["model"]
 
@@ -214,6 +240,7 @@ def save_best_model(
     save_data = {
         "model":          best_model,
         "model_name":     best_name,
+        "model_version":  f"{best_name.lower().replace(' ', '-')}-v2",
         "feature_names":  feature_names,
         "accuracy":       best["accuracy"],
         "auc":            best["auc"],
@@ -255,16 +282,156 @@ def main(test_year: int = 2025, train_nn: bool = True) -> dict:
 
     print(f"\nRunning ELO-only baseline on {len(y_test):,} test rows ...")
     elo_metrics = elo_baseline(X_test, y_test)
+    surface_elo_metrics = surface_elo_baseline(X_test, y_test)
 
     print(f"\nTraining models (train <= {test_year-1}, test >= {test_year}) ...")
-    results = train_all_models(X_train, y_train, X_test, y_test, FEATURE_COLS, train_nn)
+    # Later calibration tournaments are separated from fitting by a complete
+    # tournament gap, preventing same-event leakage across the boundary.
+    tournament_key = tr_df["tourney_id"].astype(str)
+    tournament_order = (
+        tr_df.assign(_tournament=tournament_key)
+        .groupby("_tournament")["tourney_date"]
+        .min().sort_values().index.tolist()
+    )
+    target_calibration_rows = max(200, int(len(tr_df) * 0.12))
+    calibration_tournaments: list[str] = []
+    calibration_rows = 0
+    cursor = len(tournament_order) - 1
+    while cursor >= 2 and calibration_rows < target_calibration_rows:
+        tournament = tournament_order[cursor]
+        calibration_tournaments.append(tournament)
+        calibration_rows += int((tournament_key == tournament).sum())
+        cursor -= 1
+    gap_tournaments = [tournament_order[cursor]] if cursor >= 0 else []
+    calibration_mask = tournament_key.isin(calibration_tournaments).to_numpy()
+    gap_mask = tournament_key.isin(gap_tournaments).to_numpy()
+    fit_mask = ~(calibration_mask | gap_mask)
+    X_fit, y_fit = X_train[fit_mask], y_train[fit_mask]
+    X_cal, y_cal = X_train[calibration_mask], y_train[calibration_mask]
+    results = train_all_models(X_fit, y_fit, X_test, y_test, FEATURE_COLS, train_nn)
+    calibrated_results = {}
+    for name, data in results.items():
+        estimator = data["model"]
+        if not hasattr(estimator, "predict_proba"):
+            calibrated_results[name] = data
+            continue
+        calibrated = IsotonicCalibratedModel(estimator).fit_calibration(X_cal, y_cal)
+        scores = _score_model(calibrated, X_test, y_test)
+        calibrated_results[name] = {"model": calibrated, **scores}
+        print(
+            f"Calibrated {name:<18}: acc={scores['accuracy']:.2%} "
+            f"brier={scores['brier']:.4f} logloss={scores['log_loss']:.4f}"
+        )
+    results = calibrated_results
+
+    # Recent expanding-window folds audit tournament gaps and player cold
+    # starts. A compact RF keeps this validation practical in the nightly job.
+    valid_frame = df.dropna(subset=FEATURE_COLS).reset_index(drop=True)
+    expanding_folds = expanding_tournament_splits(
+        valid_frame,
+        min_train_tournaments=20,
+        gap_tournaments=1,
+        calibration_tournaments=3,
+    )
+    direction = np.array([1.0 if name in UNSIGNED_FEATURE_COLS else -1.0 for name in FEATURE_COLS])
+
+    def oriented(indices: np.ndarray, seed: int) -> tuple[np.ndarray, np.ndarray]:
+        rows = valid_frame.loc[indices, FEATURE_COLS].to_numpy(dtype=float)
+        rng = np.random.default_rng(seed)
+        keep = rng.random(len(rows)) < 0.5
+        values = rows.copy()
+        values[~keep] *= direction
+        return values, keep.astype(int)
+
+    expanding_metrics = []
+    for fold_number, fold in enumerate(expanding_folds[-3:]):
+        fold_train_x, fold_train_y = oriented(fold.train_index, 100 + fold_number)
+        fold_cal_x, fold_cal_y = oriented(fold.calibration_index, 200 + fold_number)
+        fold_test_x, fold_test_y = oriented(fold.test_index, 300 + fold_number)
+        if min(len(fold_train_y), len(fold_cal_y), len(fold_test_y)) == 0:
+            continue
+        fold_model = RandomForestClassifier(
+            n_estimators=80, max_depth=12, min_samples_split=6,
+            random_state=500 + fold_number, n_jobs=-1,
+        ).fit(fold_train_x, fold_train_y)
+        calibrated_fold = IsotonicCalibratedModel(fold_model).fit_calibration(fold_cal_x, fold_cal_y)
+        fold_probability = calibrated_fold.predict_proba(fold_test_x)[:, 1]
+        expanding_metrics.append({
+            "test_tournament": fold.test_tournament,
+            "train_rows": len(fold_train_y),
+            "calibration_rows": len(fold_cal_y),
+            "test_rows": len(fold_test_y),
+            **probability_metrics(fold_test_y, fold_probability),
+            "player_cold_start": player_leakage_audit(
+                valid_frame, fold.train_index, fold.test_index,
+                player_cols=("winner_id", "loser_id"),
+            ),
+        })
+
+    best_name = min(results, key=lambda key: results[key]["log_loss"])
+    best_probability = results[best_name]["_proba"]
+    audit = te_df.reset_index(drop=True).copy()
+    audit["target"] = y_test
+    audit["model_probability"] = best_probability
+    market_w = pd.to_numeric(audit.get("mkt_prob_w"), errors="coerce")
+    audit["market_probability"] = np.where(y_test == 1, market_w, 1.0 - market_w)
+    audit["favorite_status"] = np.where(audit["market_probability"] >= 0.5, "favorite", "underdog")
+    audit["ranking_gap"] = pd.cut(
+        pd.to_numeric(audit.get("rank_diff"), errors="coerce").abs(),
+        bins=[-np.inf, 10, 50, 100, np.inf], labels=["0-10", "11-50", "51-100", "100+"],
+    )
+    audit["odds_bucket"] = pd.cut(
+        audit["market_probability"], bins=[0, .25, .4, .6, .75, 1],
+        labels=["<25%", "25-40%", "40-60%", "60-75%", ">75%"], include_lowest=True,
+    )
+    segment_rows = []
+    audit["format"] = audit.get("best_of", 3).astype(str).map({"3": "best-of-3", "5": "best-of-5"}).fillna("other")
+    qualifier_w = pd.to_numeric(audit.get("qualifier_w", 0), errors="coerce").fillna(0)
+    qualifier_l = pd.to_numeric(audit.get("qualifier_l", 0), errors="coerce").fillna(0)
+    audit["qualifier_status"] = np.where((qualifier_w + qualifier_l) > 0, "qualifier_involved", "tour_players")
+    for segment in ("tour", "surface", "round", "tourney_level", "format", "qualifier_status", "favorite_status", "ranking_gap", "odds_bucket"):
+        if segment not in audit:
+            continue
+        for value, group in audit.groupby(segment, observed=False, dropna=False):
+            if len(group) < 2:
+                continue
+            prob = np.clip(group["model_probability"].to_numpy(float), 1e-7, 1 - 1e-7)
+            target = group["target"].to_numpy(int)
+            segment_rows.append({
+                "segment": segment, "value": str(value), "forecasts": len(group),
+                "accuracy": float(np.mean((prob >= .5) == target)),
+                "brier": float(brier_score_loss(target, prob)),
+                "log_loss": float(log_loss(target, prob, labels=[0, 1])),
+            })
+    market_valid = audit.dropna(subset=["market_probability"])
+    market_comparison = None
+    if len(market_valid):
+        market_p = np.clip(market_valid["market_probability"].to_numpy(float), 1e-7, 1 - 1e-7)
+        model_p = np.clip(market_valid["model_probability"].to_numpy(float), 1e-7, 1 - 1e-7)
+        target = market_valid["target"].to_numpy(int)
+        market_comparison = {
+            "forecasts": len(market_valid),
+            "model_log_loss": float(log_loss(target, model_p, labels=[0, 1])),
+            "market_log_loss": float(log_loss(target, market_p, labels=[0, 1])),
+            "model_brier": float(brier_score_loss(target, model_p)),
+            "market_brier": float(brier_score_loss(target, market_p)),
+        }
 
     meta = {
         "elo_baseline_acc": elo_metrics["accuracy"],
         "elo_baseline":     elo_metrics,
+        "surface_elo_baseline": surface_elo_metrics,
         "test_year":        test_year,
         "train_rows":       len(y_train),
         "test_rows":        len(y_test),
+        "calibration_rows": len(y_cal),
+        "calibration_tournaments": calibration_tournaments,
+        "gap_tournaments": gap_tournaments,
+        "expanding_window_folds": len(expanding_folds),
+        "expanding_window_metrics": expanding_metrics,
+        "validation_strategy": "tournament-forward holdout; expanding-window audits with tournament gap, player cold-start checks, and later isotonic calibration tournaments",
+        "segment_metrics": segment_rows,
+        "market_comparison": market_comparison,
         "parquet_path":     PARQUET,
         "train_date":       pd.Timestamp.now().isoformat(),
     }

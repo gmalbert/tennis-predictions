@@ -1,0 +1,32 @@
+[
+    {
+        "scraped_date": "2026-07-21 21:41:52 UTC",
+        "match_date": "2026-07-17 15:00:00 UTC",
+        "season": null,
+        "match_link": "https://www.oddsportal.com/tennis/h2h/tabilo-alejandro-YgVnM5vO/tirante-thiago-agustin-jBkGDj34/",
+        "home_team": "Tabilo A.",
+        "away_team": "Tirante T. A.",
+        "league_name": "ATP Bastad",
+        "home_score": "",
+        "away_score": "",
+        "partial_results": "",
+        "venue": null,
+        "venue_town": null,
+        "venue_country": "",
+        "match_info": null,
+        "match_winner_market": [
+            {
+                "player_1": "1.72",
+                "player_2": "2.00",
+                "bookmaker_name": "BetMGM.us",
+                "period": "FullTime"
+            },
+            {
+                "player_1": "1.74",
+                "player_2": "2.00",
+                "bookmaker_name": "DraftKings",
+                "period": "FullTime"
+            }
+        ]
+    }
+]

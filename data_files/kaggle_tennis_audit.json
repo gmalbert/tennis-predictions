@@ -1,0 +1,284 @@
+{
+  "source": "data_files\\external\\tennis-results-and-betting-odds-20142025\\tennis_matches_2014_2025.csv",
+  "profile": {
+    "rows": 300059,
+    "columns": 93,
+    "completed_rows": 288040,
+    "incomplete_rows": 12019,
+    "date_min": "2014-01-05",
+    "date_max": "2025-12-08",
+    "tour_rows": {
+      "WTA": 209077,
+      "ATP": 90982
+    },
+    "tier_rows": {
+      "itf": 175288,
+      "main": 63698,
+      "challenger": 61073
+    },
+    "surface_rows": {
+      "clay": 128522,
+      "hard": 127042,
+      "indoors": 35396,
+      "grass": 9099
+    },
+    "comment_rows": {
+      "completed": 288040,
+      "retired_or_abandoned": 8835,
+      "incomplete": 1514,
+      "not_played": 1420,
+      "invalid_score": 250
+    },
+    "exact_duplicate_rows": 0,
+    "duplicate_match_ids": 0,
+    "duplicate_match_keys": 0,
+    "missing_match_ids": 0,
+    "missing_player_ids": 6,
+    "invalid_bet365_moneyline_rows": 1934,
+    "bet365_open_close_changed_rows": 145341,
+    "bet365_open_close_comparable_rows": 262886,
+    "coverage": {
+      "bet365_odds_a": 0.8761143641750456,
+      "bet365_odds_b": 0.8761143641750456,
+      "bet365_odds_handicap_a": 0.27714549471937183,
+      "bet365_odds_handicap_b": 0.27714549471937183,
+      "bet365_handicap": 0.27714549471937183,
+      "bet365_total_games_line": 0.3575796759970539,
+      "bet365_odds_over": 0.3575796759970539,
+      "bet365_odds_under": 0.3575796759970539,
+      "Betfair_odds_a": 0.5900939481901892,
+      "Betfair_odds_b": 0.5900939481901892,
+      "Ladbrokes_odds_a": 0.7050580052589658,
+      "Ladbrokes_odds_b": 0.7050580052589658,
+      "Ladbrokes_odds_handicap_a": 0.1205029677496759,
+      "Ladbrokes_odds_handicap_b": 0.1205029677496759,
+      "Ladbrokes_handicap": 0.1205029677496759,
+      "Ladbrokes_total_games_line": 0.1626546779133437,
+      "Ladbrokes_odds_over": 0.1626546779133437,
+      "Ladbrokes_odds_under": 0.1626546779133437,
+      "Unibet_odds_a": 0.5725840584685012,
+      "Unibet_odds_b": 0.5725840584685012,
+      "Unibet_odds_handicap_a": 0.20626276832222995,
+      "Unibet_odds_handicap_b": 0.20626276832222995,
+      "Unibet_handicap": 0.20626276832222995,
+      "Unibet_total_games_line": 0.204469787608437,
+      "Unibet_odds_over": 0.204469787608437,
+      "Unibet_odds_under": 0.204469787608437,
+      "best_odds_a": 0.9847463332211331,
+      "best_odds_b": 0.9847463332211331,
+      "best_odds_a_bookmaker": 0.9847463332211331,
+      "best_odds_b_bookmaker": 0.9847463332211331,
+      "bet365_odds_a_opening": 0.8761143641750456,
+      "bet365_odds_b_opening": 0.8761143641750456,
+      "bet365_odds_handicap_a_opening": 0.27714549471937183,
+      "bet365_odds_handicap_b_opening": 0.27714549471937183,
+      "bet365_odds_over_opening": 0.3575796759970539,
+      "bet365_odds_under_opening": 0.3575796759970539,
+      "Betfair_odds_a_opening": 0.5900939481901892,
+      "Betfair_odds_b_opening": 0.5900939481901892,
+      "Ladbrokes_odds_a_opening": 0.7050580052589658,
+      "Ladbrokes_odds_b_opening": 0.7050580052589658,
+      "Ladbrokes_odds_handicap_a_opening": 0.1205029677496759,
+      "Ladbrokes_odds_handicap_b_opening": 0.1205029677496759,
+      "Ladbrokes_odds_over_opening": 0.1626546779133437,
+      "Ladbrokes_odds_under_opening": 0.1626546779133437,
+      "Unibet_odds_a_opening": 0.5725840584685012,
+      "Unibet_odds_b_opening": 0.5725840584685012,
+      "Unibet_odds_handicap_a_opening": 0.20626276832222995,
+      "Unibet_odds_handicap_b_opening": 0.20626276832222995,
+      "Unibet_odds_over_opening": 0.204469787608437,
+      "Unibet_odds_under_opening": 0.204469787608437,
+      "best_odds_a_opening": 0.9847463332211331,
+      "best_odds_b_opening": 0.9847463332211331,
+      "odds_handicap_a_opening": 0.27714549471937183,
+      "odds_handicap_b_opening": 0.27714549471937183,
+      "odds_over_opening": 0.3575796759970539,
+      "odds_under_opening": 0.3575796759970539
+    }
+  },
+  "tml_overlap": {
+    "tml_rows": 16134,
+    "matched_rows": 12375,
+    "match_rate": 0.7670137597619933,
+    "surface_match_rate": 0.9983838383838384,
+    "score_comparable_rows": 12369,
+    "score_games_match_rate": 0.9991915272051095,
+    "date_delta_days": {
+      "median": 3.0,
+      "p95": 7.0,
+      "max": 20
+    },
+    "odds_comparable_rows": 11680,
+    "bet365_absolute_difference": {
+      "median": 0.0,
+      "p95": 0.04999999999999982
+    },
+    "matched_rows_by_year": {
+      "2020": 1056,
+      "2021": 2281,
+      "2022": 2234,
+      "2023": 2284,
+      "2024": 2521,
+      "2025": 1999
+    },
+    "tml_rows_by_year": {
+      "2020": 1466,
+      "2021": 2735,
+      "2022": 2918,
+      "2023": 2995,
+      "2024": 3159,
+      "2025": 2861
+    },
+    "match_rate_by_year": {
+      "2020": 0.7203274215552524,
+      "2021": 0.8340036563071298,
+      "2022": 0.7655928718300206,
+      "2023": 0.7626043405676127,
+      "2024": 0.7980373535929092,
+      "2025": 0.6987067458930444
+    },
+    "matched_rows_by_level": {
+      "250": 4769,
+      "M": 3051,
+      "G": 2424,
+      "500": 1958,
+      "O": 119,
+      "A": 53,
+      "D": 1
+    }
+  },
+  "model_experiments": {
+    "ATP": {
+      "main_tour_2025_main_history_elo": {
+        "rows": 2296,
+        "accuracy": 0.6215156794425087,
+        "auc": 0.6833398055596297,
+        "brier": 0.2236629106673889,
+        "log_loss": 0.6379957555545984
+      },
+      "main_tour_2025_all_history_elo": {
+        "rows": 2296,
+        "accuracy": 0.6424216027874564,
+        "auc": 0.6972802970485887,
+        "brier": 0.22011402376026115,
+        "log_loss": 0.6412106396091056
+      },
+      "all_tiers_2025_all_history_elo": {
+        "rows": 8406,
+        "accuracy": 0.621936711872472,
+        "auc": 0.6721588426031806,
+        "brier": 0.22728730284814755,
+        "log_loss": 0.6485517871909902
+      },
+      "all_tiers_2025_elo_plus_bet365_open": {
+        "rows": 8260,
+        "accuracy": 0.6516949152542373,
+        "auc": 0.7076102410660301,
+        "brier": 0.21767476361830906,
+        "log_loss": 0.6283352903063031
+      },
+      "all_tiers_2025_bet365_open": {
+        "rows": 8260,
+        "accuracy": 0.6501210653753027,
+        "auc": 0.708433901852161,
+        "brier": 0.2169794353950396,
+        "log_loss": 0.622432118807407
+      },
+      "all_tiers_2025_bet365_close": {
+        "rows": 8257,
+        "accuracy": 0.6604093496427274,
+        "auc": 0.7200525041098592,
+        "brier": 0.21327234689492441,
+        "log_loss": 0.6137634009476217
+      }
+    },
+    "WTA": {
+      "main_tour_2025_main_history_elo": {
+        "rows": 3743,
+        "accuracy": 0.6393267432540742,
+        "auc": 0.6928206949637626,
+        "brier": 0.2219919500438017,
+        "log_loss": 0.6403983995501539
+      },
+      "main_tour_2025_all_history_elo": {
+        "rows": 3743,
+        "accuracy": 0.6590969810312584,
+        "auc": 0.7212964274212152,
+        "brier": 0.21277082538198847,
+        "log_loss": 0.624869505227004
+      },
+      "all_tiers_2025_all_history_elo": {
+        "rows": 20495,
+        "accuracy": 0.6829470602585996,
+        "auc": 0.7532314496099931,
+        "brier": 0.20150180487081465,
+        "log_loss": 0.5901646433036597
+      },
+      "all_tiers_2025_elo_plus_bet365_open": {
+        "rows": 16809,
+        "accuracy": 0.719198048664406,
+        "auc": 0.7962448684764739,
+        "brier": 0.1840364604786699,
+        "log_loss": 0.544223249740762
+      },
+      "all_tiers_2025_bet365_open": {
+        "rows": 16809,
+        "accuracy": 0.7159854839669225,
+        "auc": 0.7943990223757209,
+        "brier": 0.18549848562136706,
+        "log_loss": 0.5494303963081968
+      },
+      "all_tiers_2025_bet365_close": {
+        "rows": 16804,
+        "accuracy": 0.7256010473696739,
+        "auc": 0.8017369448495081,
+        "brier": 0.18212980556874955,
+        "log_loss": 0.5416923999988101
+      }
+    }
+  },
+  "secondary_markets_2025": {
+    "bet365_handicap_open": {
+      "rows": 11143,
+      "accuracy": 0.48918603607646055,
+      "auc": 0.48273416344350867,
+      "brier": 0.25103270524144167,
+      "log_loss": 0.695218311758793
+    },
+    "bet365_handicap_close": {
+      "rows": 11143,
+      "accuracy": 0.5171856771067037,
+      "auc": 0.5248496996053863,
+      "brier": 0.24916493640529322,
+      "log_loss": 0.69147235761998
+    },
+    "handicap_elo_plus_open_model": {
+      "rows": 11143,
+      "accuracy": 0.6147357085165575,
+      "auc": 0.686203232047212,
+      "brier": 0.21843594327355742,
+      "log_loss": 0.6256318306505056
+    },
+    "bet365_total_open": {
+      "rows": 11173,
+      "accuracy": 0.4962856887138638,
+      "auc": 0.5100873794641394,
+      "brier": 0.25008200829767846,
+      "log_loss": 0.6933118981377475
+    },
+    "bet365_total_close": {
+      "rows": 11173,
+      "accuracy": 0.506578358542916,
+      "auc": 0.5247294066702773,
+      "brier": 0.24958253522433316,
+      "log_loss": 0.6923120221305089
+    },
+    "total_elo_plus_open_model": {
+      "rows": 11173,
+      "accuracy": 0.5279692114919896,
+      "auc": 0.5060924858350888,
+      "brier": 0.24936053487956755,
+      "log_loss": 0.694327150707773
+    }
+  }
+}

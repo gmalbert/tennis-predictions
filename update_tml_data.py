@@ -172,7 +172,7 @@ def supplement_from_tennis_data_co_uk(year: int) -> None:
     new_rows = td_df[td_df["tourney_date"] > tml_max].copy()
     if new_rows.empty:
         td_max = int(td_df["tourney_date"].max())
-        print(f"[supplement] No new rows (TD max {td_max} ≤ TML max {tml_max})")
+        print(f"[supplement] No new rows (TD max {td_max} <= TML max {tml_max})")
         return
 
     # ── 4. Resolve player IDs ─────────────────────────────────────────────────

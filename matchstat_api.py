@@ -33,7 +33,7 @@ def _debug(message: str) -> None:
 
 
 def _load_key() -> str:
-    """Load the RapidAPI key from .env first, then .streamlit/secrets.toml."""
+    """Load the RapidAPI key from the environment or the project .env file."""
     # 1. Environment variable (set by python-dotenv or the shell)
     key = os.environ.get("RAPIDAPI_KEY", "")
     if key:
@@ -43,7 +43,7 @@ def _load_key() -> str:
     # 2. .env file next to this script
     env_path = Path(__file__).parent / ".env"
     if env_path.exists():
-        for line in env_path.read_text().splitlines():
+        for line in env_path.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line.startswith("RAPIDAPI_KEY="):
                 key = line.split("=", 1)[1].strip().strip('"').strip("'")
@@ -51,19 +51,7 @@ def _load_key() -> str:
                     _debug(f"loaded RAPIDAPI_KEY from {env_path}")
                     return key
 
-    # 3. Streamlit secrets (only when running inside Streamlit)
-    try:
-        import streamlit as st
-        key = st.secrets.get("RAPIDAPI_KEY", "")
-        if key:
-            _debug("loaded RAPIDAPI_KEY from Streamlit secrets")
-            return key
-    except Exception:
-        pass
-
-    raise RuntimeError(
-        "RAPIDAPI_KEY not found. Add it to .env or .streamlit/secrets.toml."
-    )
+    raise RuntimeError("RAPIDAPI_KEY not found. Set the environment variable or add it to .env.")
 
 
 # ── Cache helpers ──────────────────────────────────────────────────────────────

@@ -36,7 +36,10 @@ from pathlib import Path
 import requests
 
 # ── Constants ──────────────────────────────────────────────────────────────────
-_BASE  = "https://tennis.bzzoiro.com/api"
+_BASE  = os.environ.get(
+    "BZZOIRO_API_BASE",
+    "https://sports.bzzoiro.com/tennis/api/v2",
+).rstrip("/")
 _CACHE = Path("cache/bzzoiro")
 
 # TTLs in seconds (match the server-side cache so we never serve staler data)
@@ -53,31 +56,21 @@ _TTL = {
 # ── Key loading ────────────────────────────────────────────────────────────────
 
 def _load_key() -> str:
-    """Load BZZOIRO_KEY from environment, .env file, or Streamlit secrets."""
+    """Load BZZOIRO_KEY from the environment or the project .env file."""
     key = os.environ.get("BZZOIRO_KEY", "")
     if key:
         return key
 
     env_path = Path(__file__).parent / ".env"
     if env_path.exists():
-        for line in env_path.read_text(encoding="utf-8").splitlines():
+        for line in env_path.read_text(encoding="utf-8-sig").splitlines():
             line = line.strip()
             if line.startswith("BZZOIRO_KEY="):
                 key = line.split("=", 1)[1].strip().strip('"').strip("'")
                 if key:
                     return key
 
-    try:
-        import streamlit as st
-        key = st.secrets.get("BZZOIRO_KEY", "")
-        if key:
-            return key
-    except Exception:
-        pass
-
-    raise RuntimeError(
-        "BZZOIRO_KEY not found. Add it to .env or .streamlit/secrets.toml."
-    )
+    raise RuntimeError("BZZOIRO_KEY not found. Set the environment variable or add it to .env.")
 
 
 # ── Cache helpers ──────────────────────────────────────────────────────────────
@@ -122,22 +115,30 @@ def _get(endpoint: str, params: dict | None = None) -> dict:
             f"Bzzoiro API authentication failed (HTTP {resp.status_code}). "
             "Check that BZZOIRO_KEY is valid."
         )
+    if resp.status_code == 402:
+        raise RuntimeError(
+            "Bzzoiro Tennis API requires the Sports Addon. "
+            "Check the account plan associated with BZZOIRO_KEY."
+        )
     resp.raise_for_status()
     return resp.json()
 
 
 def _get_all_pages(endpoint: str, params: dict | None = None) -> list:
-    """Fetch all pages of a paginated endpoint and return a flat results list."""
+    """Fetch all pages using the current API's limit/offset pagination."""
     params = dict(params or {})
     results: list = []
-    page = 1
+    limit = 200
+    offset = 0
     while True:
-        params["page"] = page
-        data = _get(endpoint, params)
-        results.extend(data.get("results", []))
-        if not data.get("next"):
+        page_params = {**params, "limit": limit, "offset": offset}
+        data = _get(endpoint, page_params)
+        page_results = data.get("results", [])
+        results.extend(page_results)
+        offset += len(page_results)
+        count = data.get("count")
+        if not page_results or not data.get("next") or (count is not None and offset >= count):
             break
-        page += 1
     return results
 
 
@@ -311,14 +312,14 @@ def get_tournaments(circuit: str | None = None, category: str | None = None) -> 
     return results
 
 
-# ── Convenience helper for predictions.py ─────────────────────────────────────
+# ── Dashboard snapshot helpers ───────────────────────────────────────────────
 
-def get_today_matches_with_predictions(circuit: str = "ATP") -> list[dict]:
+def get_matches_with_predictions(circuit: str = "ATP", days_ahead: int = 0) -> list[dict]:
     """
     Merge today's scheduled matches with Bzzoiro ML predictions.
 
     Returns a flat list of dicts with keys compatible with the existing
-    Matchstat schema so both sources can feed the same Streamlit rendering:
+    Matchstat schema so both sources can feed the same dashboard snapshot:
         player1_name, player2_name, tournament, surface, round,
         odds_p1, odds_p2,
         bzz_prob_p1, bzz_prob_p2, bzz_confidence,
@@ -327,9 +328,10 @@ def get_today_matches_with_predictions(circuit: str = "ATP") -> list[dict]:
 
     Doubles matches (names containing '/') are excluded.
     """
-    today       = date.today().isoformat()
-    matches     = get_scheduled_matches(today, circuit=circuit)
-    predictions = get_predictions(date_from=today, date_to=today)
+    today = date.today().isoformat()
+    end = (date.today() + timedelta(days=max(0, int(days_ahead)))).isoformat()
+    matches = get_scheduled_matches(today, circuit=circuit, days_ahead=days_ahead)
+    predictions = get_predictions(date_from=today, date_to=end)
 
     # Build lookup: match_id → prediction
     pred_by_match: dict[int, dict] = {}
@@ -381,3 +383,13 @@ def get_today_matches_with_predictions(circuit: str = "ATP") -> list[dict]:
         results.append(row)
 
     return results
+
+
+def get_today_matches_with_predictions(circuit: str = "ATP") -> list[dict]:
+    """Backward-compatible single-day schedule and prediction helper."""
+    return get_matches_with_predictions(circuit=circuit, days_ahead=0)
+
+
+def get_week_matches_with_predictions(circuit: str = "ATP") -> list[dict]:
+    """Current day plus the following six days, including model forecasts."""
+    return get_matches_with_predictions(circuit=circuit, days_ahead=6)

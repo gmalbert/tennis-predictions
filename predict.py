@@ -101,6 +101,44 @@ class MatchPredictor:
         wins = float((sub["winner_name"] == name).sum())
         return wins / len(sub)
 
+    def _latest_player_value(self, name: str, winner_col: str, loser_col: str, default: float) -> float:
+        df = self._df
+        sub = df[(df["winner_name"] == name) | (df["loser_name"] == name)]
+        if sub.empty:
+            return float(default)
+        row = sub.iloc[-1]
+        value = row.get(winner_col if row["winner_name"] == name else loser_col, default)
+        return float(value) if pd.notna(value) else float(default)
+
+    def _latest_surface_player_value(
+        self, name: str, surface: str, winner_col: str, loser_col: str, default: float,
+    ) -> float:
+        """Latest pre-match value for a player on the requested surface."""
+        surface_rows = self._df[
+            ((self._df["winner_name"] == name) | (self._df["loser_name"] == name))
+            & (self._df["surface"].astype(str).str.casefold() == surface.casefold())
+        ]
+        if surface_rows.empty:
+            return float(default)
+        row = surface_rows.iloc[-1]
+        value = row.get(winner_col if row["winner_name"] == name else loser_col, default)
+        return float(value) if pd.notna(value) else float(default)
+
+    def _surface_h2h(self, p1: str, p2: str, surface: str) -> tuple[int, int, int, int]:
+        df = self._df
+        pair = df[
+            ((df["winner_name"] == p1) & (df["loser_name"] == p2))
+            | ((df["winner_name"] == p2) & (df["loser_name"] == p1))
+        ].sort_values("tourney_date")
+        surface_rows = pair[pair["surface"].astype(str).str.casefold() == surface.casefold()]
+        last3 = pair.tail(3)
+        return (
+            int((surface_rows["winner_name"] == p1).sum()),
+            int((surface_rows["winner_name"] == p2).sum()),
+            int((last3["winner_name"] == p1).sum()),
+            int((last3["winner_name"] == p2).sum()),
+        )
+
     # ------------------------------------------------------------------
     def build_feature_vector(
         self,
@@ -114,6 +152,17 @@ class MatchPredictor:
         age1: float | None = None,
         age2: float | None = None,
         market_prob_p1: float | None = None,
+        round_name: str = "R32",
+        best_of: int = 3,
+        hand1: str | None = None,
+        hand2: str | None = None,
+        travel_km1: float = 0.0,
+        travel_km2: float = 0.0,
+        timezone_shift1: float = 0.0,
+        timezone_shift2: float = 0.0,
+        qualifier1: bool = False,
+        qualifier2: bool = False,
+        surface_speed: float | None = None,
     ) -> np.ndarray:
         """
         Build the FEATURE_COLS vector for a future match.
@@ -126,8 +175,44 @@ class MatchPredictor:
         surf1  = self._latest_surface_elo(p1, surface)
         surf2  = self._latest_surface_elo(p2, surface)
         h2h1, h2h2 = self._h2h(p1, p2)
+        sh1, sh2, last1, last2 = self._surface_h2h(p1, p2, surface)
         f1     = self._recent_form(p1)
         f2     = self._recent_form(p2)
+
+        serve1 = self._latest_player_value(p1, "serve_point_prob_w", "serve_point_prob_l", 0.62)
+        serve2 = self._latest_player_value(p2, "serve_point_prob_w", "serve_point_prob_l", 0.62)
+        return1 = self._latest_player_value(p1, "return_win_pct_w", "return_win_pct_l", 38.0)
+        return2 = self._latest_player_value(p2, "return_win_pct_w", "return_win_pct_l", 38.0)
+        surface_serve1 = self._latest_surface_player_value(
+            p1, surface, "surface_serve_strength_w", "surface_serve_strength_l", 0.62,
+        )
+        surface_serve2 = self._latest_surface_player_value(
+            p2, surface, "surface_serve_strength_w", "surface_serve_strength_l", 0.62,
+        )
+        surface_return1 = self._latest_surface_player_value(
+            p1, surface, "surface_return_strength_w", "surface_return_strength_l", 0.38,
+        )
+        surface_return2 = self._latest_surface_player_value(
+            p2, surface, "surface_return_strength_w", "surface_return_strength_l", 0.38,
+        )
+        surface_reliability1 = self._latest_surface_player_value(
+            p1, surface, "surface_strength_reliability_w", "surface_strength_reliability_l", 0.0,
+        )
+        surface_reliability2 = self._latest_surface_player_value(
+            p2, surface, "surface_strength_reliability_w", "surface_strength_reliability_l", 0.0,
+        )
+        tb1 = self._latest_player_value(p1, "tiebreak_win_pct_w", "tiebreak_win_pct_l", 50.0)
+        tb2 = self._latest_player_value(p2, "tiebreak_win_pct_w", "tiebreak_win_pct_l", 50.0)
+        momentum1 = self._latest_player_value(p1, "momentum_w", "momentum_l", 50.0)
+        momentum2 = self._latest_player_value(p2, "momentum_w", "momentum_l", 50.0)
+        rank_change1 = self._latest_player_value(p1, "rank_change_52w_w", "rank_change_52w_l", 0.0)
+        rank_change2 = self._latest_player_value(p2, "rank_change_52w_w", "rank_change_52w_l", 0.0)
+        consecutive1 = self._latest_player_value(p1, "days_consecutive_w", "days_consecutive_l", 0.0)
+        consecutive2 = self._latest_player_value(p2, "days_consecutive_w", "days_consecutive_l", 0.0)
+        minutes1 = self._latest_player_value(p1, "minutes_7d_w", "minutes_7d_l", 0.0)
+        minutes2 = self._latest_player_value(p2, "minutes_7d_w", "minutes_7d_l", 0.0)
+        depth1 = self._latest_player_value(p1, "previous_week_depth_w", "previous_week_depth_l", 0.0)
+        depth2 = self._latest_player_value(p2, "previous_week_depth_w", "previous_week_depth_l", 0.0)
 
         r1 = rank1 or 500
         r2 = rank2 or 500
@@ -135,6 +220,17 @@ class MatchPredictor:
         ht2 = height2 or 183.0
         a1  = age1 or 25.0
         a2  = age2 or 25.0
+        surface_key = surface.strip().capitalize()
+        surface_code = {"Hard": 0, "Clay": 1, "Grass": 2, "Carpet": 3, "Indoor Hard": 3}.get(surface_key, 0)
+        speed = surface_speed if surface_speed is not None else {
+            "Grass": 85.0, "Hard": 60.0, "Indoor Hard": 78.0, "Carpet": 78.0, "Clay": 30.0,
+        }.get(surface_key, 55.0)
+        round_number = {"R128": 1, "R64": 2, "R32": 3, "R16": 4, "QF": 5, "SF": 6, "F": 7}.get(round_name, 3)
+        hand1 = (hand1 or "U").upper()
+        hand2 = (hand2 or "U").upper()
+        hand_matchup = 1.0 if hand1 == "L" and hand2 == "R" else -1.0 if hand1 == "R" and hand2 == "L" else 0.0
+        fatigue_diff = (consecutive2 - consecutive1) * 0.5 + (minutes2 - minutes1) / 300.0
+        ranking_mismatch = float(((r2 - r1) * ((elo1 + surf1) - (elo2 + surf2)) < 0) or (abs(r2-r1) > 50 and abs((elo1+surf1)-(elo2+surf2)) < 50))
 
         vec = {
             "elo_diff":         elo1 - elo2,
@@ -145,6 +241,29 @@ class MatchPredictor:
             "rank_diff":        r2 - r1,        # positive = p1 ranked higher
             "height_diff":      ht1 - ht2,
             "age_diff":         a1 - a2,
+            "serve_point_diff": serve1 - serve2,
+            "return_win_diff": return1 - return2,
+            "surface_serve_strength_diff": surface_serve1 - surface_serve2,
+            "surface_return_strength_diff": surface_return1 - surface_return2,
+            "surface_strength_reliability_diff": surface_reliability1 - surface_reliability2,
+            "tiebreak_win_diff": tb1 - tb2,
+            "h2h_surface_diff": sh1 - sh2,
+            "h2h_last3_diff": last1 - last2,
+            "days_consecutive_diff": consecutive2 - consecutive1,
+            "round_number": float(round_number),
+            "rank_change_52w_diff": rank_change1 - rank_change2,
+            "momentum_diff": momentum1 - momentum2,
+            "fatigue_diff": fatigue_diff,
+            "travel_km_diff": float(travel_km2) - float(travel_km1),
+            "timezone_shift_diff": float(timezone_shift2) - float(timezone_shift1),
+            "minutes_7d_diff": minutes2 - minutes1,
+            "previous_week_depth_diff": depth2 - depth1,
+            "qualifier_diff": float(qualifier2) - float(qualifier1),
+            "ranking_mismatch": ranking_mismatch,
+            "surface_speed": float(speed),
+            "handedness_matchup": hand_matchup,
+            "surface_enc": float(surface_code),
+            "best_of": float(best_of),
             # 2*p1_mkt_prob - 1 → signed diff; 0.0 = neutral (no odds available)
             "mkt_prob_diff":    (2.0 * market_prob_p1 - 1.0) if market_prob_p1 is not None else 0.0,
         }
@@ -171,6 +290,13 @@ class MatchPredictor:
             pred = int(self.model.predict(X)[0])
             p1_prob = 1.0 if pred == 1 else 0.0
 
+        # Confidence discount when rankings and xElo conflict. This keeps the
+        # direction but shrinks an uncertain probability toward 50%.
+        vector = X
+        if "ranking_mismatch" in self.feature_names:
+            mismatch = vector[0, self.feature_names.index("ranking_mismatch")]
+            if mismatch >= 0.5:
+                p1_prob = 0.5 + (p1_prob - 0.5) * 0.8
         winner = p1 if p1_prob >= 0.5 else p2
         return winner, p1_prob
 
@@ -178,6 +304,23 @@ class MatchPredictor:
         """Convenience: just return P1 win probability (0–1)."""
         _, p1_prob = self.predict(p1, p2, surface, **kwargs)
         return p1_prob
+
+    def prediction_details(self, p1: str, p2: str, surface: str, **kwargs) -> dict:
+        """Winner, completion-adjusted probability, and exact scoring markets."""
+        from tennis_analytics.analytics import conditional_unconditional_probability
+        from tennis_analytics.scoring import TennisRules, match_distribution
+
+        winner, probability = self.predict(p1, p2, surface, **kwargs)
+        serve1 = self._latest_player_value(p1, "serve_point_prob_w", "serve_point_prob_l", 0.62)
+        serve2 = self._latest_player_value(p2, "serve_point_prob_w", "serve_point_prob_l", 0.62)
+        best_of = int(kwargs.get("best_of", 3))
+        scoring = match_distribution(serve1, serve2, TennisRules(best_of=best_of))
+        risks = conditional_unconditional_probability(
+            probability,
+            float(kwargs.get("retirement_risk1", 0.01)),
+            float(kwargs.get("retirement_risk2", 0.01)),
+        )
+        return {"winner": winner, "model_probability_p1": probability, **risks, **scoring}
 
 
 # ── Section 6 — TournamentSimulator ───────────────────────────────────────────
