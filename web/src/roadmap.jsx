@@ -32,7 +32,7 @@ export function TournamentHub({ index, feeds, prediction, modelError }) {
   const valid = validDraw(entrants)
   const energy = index.fatigue[focus]
   const speed = index.speed[surface === 'Indoor Hard' ? 'Hard' : surface]
-  const winProb = (a, b, court) => prediction ? prediction(a, b, court) : .5
+  const winProb = (a, b, court) => prediction ? prediction(a, b, court) ?? .5 : .5
   function run() {
     setBusy(true)
     setError(false)
@@ -63,7 +63,7 @@ export function TournamentHub({ index, feeds, prediction, modelError }) {
           const p2 = row.player2_name ?? 'TBD'
           const model = prediction?.(p1, p2, court)
           return { Round: row.round || '—', 'P1 seed/rank': rank1 ?? '—', 'Player 1': p1, 'P2 seed/rank': rank2 ?? '—',
-            'Player 2': p2, Surface: badge, 'P1 model': model,
+            'Player 2': p2, Surface: badge, 'P1 model': model == null ? '—' : model,
             Flag: rank1 && rank2 && model != null && (rank1 < rank2) !== (model >= .5) ? '⚠️ model/seed mismatch' : '',
             Tracker: row.status || 'Scheduled' }
         })} />
@@ -121,6 +121,9 @@ function ReadyBetting({ index, feeds, prediction, rankings }) {
         if (m == null || !prediction) return []
         const surface = hubSurface(row.surface)
         const p = prediction(row.player1_name, row.player2_name, surface, m)
+        // Players outside the model index yield no probability, hence no
+        // fabricated edge — skip instead of inventing value bets.
+        if (p == null) return []
         return [
           [row.player1_name, row.player2_name, p, m, a],
           [row.player2_name, row.player1_name, 1 - p, 1 - m, b],

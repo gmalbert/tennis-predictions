@@ -131,6 +131,10 @@ export function featureVector(features, players, matchups, first, second, surfac
 }
 
 export function predict(model, players, matchups, first, second, surface, market) {
+  // Zero-information guard: a player missing from the index contributes only
+  // default features, so a match between two unknowns always yields the same
+  // constant probability no matter who plays. Refuse instead of fabricating.
+  if (!Object.hasOwn(players, first) && !Object.hasOwn(players, second)) return null
   const input = featureVector(model.features, players, matchups, first, second, surface, market)
   const value = probabilityForEstimator(model.estimator, input)
   return input[model.features.indexOf('ranking_mismatch')] >= .5 ? .5 + (value - .5) * .8 : value

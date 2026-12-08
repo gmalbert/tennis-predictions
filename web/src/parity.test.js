@@ -35,6 +35,18 @@ test('draw uses the original seeded Monte Carlo stream', () => {
 const reference = new URL('../.parity.json', import.meta.url)
 const available = await access(reference).then(() => true, () => false)
 
+test('the model refuses to predict players outside its index', async () => {
+  const read = async (file) => JSON.parse(await readFile(new URL('../public/snapshot/' + file, import.meta.url), 'utf8'))
+  const [model, { players }, matchups] = await Promise.all([loadModel(read), read('rankings.json'), read('matchups.json')])
+  // Two unknown players carry zero information: every such match would show
+  // the same constant probability, so predict must return null instead.
+  assert.equal(predict(model, players, matchups, 'Unknown Player A', 'Unknown Player B', 'Hard'), null)
+  assert.equal(predict(model, players, matchups, 'Unknown Player A', 'Unknown Player B', 'Clay', .6), null)
+  // A single known player still yields a real number.
+  const known = Object.keys(players).at(-1)
+  assert.equal(typeof predict(model, players, matchups, known, 'Unknown Player B', 'Hard'), 'number')
+})
+
 test('exported model and feature vectors match Python across players, surfaces and market inputs',
   { skip: !available && 'Generate parity fixtures with export_web_snapshot --verify-model web/.parity.json' }, async () => {
     const read = async (file) => JSON.parse(await readFile(new URL('../public/snapshot/' + file, import.meta.url), 'utf8'))

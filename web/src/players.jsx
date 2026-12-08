@@ -12,6 +12,8 @@ export function usePlayerProfile(name, rankings) {
 }
 
 function PredictionOutput({ first, second, prob, surface, comparison, rankings }) {
+  if (prob == null) return <Alert kind="warning">No model data for this matchup — at least one player is
+    outside the model's training universe (main tour since 2020). Try the ELO Rankings tab instead.</Alert>
   const confidence = Math.max(prob, 1 - prob)
   const firstWins = prob >= .5
   const winner = firstWins ? first : second
