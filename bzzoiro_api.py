@@ -117,8 +117,9 @@ def _get(endpoint: str, params: dict | None = None) -> dict:
         )
     if resp.status_code == 402:
         raise RuntimeError(
-            "Bzzoiro Tennis API requires the Sports Addon. "
-            "Check the account plan associated with BZZOIRO_KEY."
+            "Bzzoiro Tennis API: either the Sports Addon is required or the "
+            "free-plan daily taster limit (100 queries) is exhausted — check "
+            "the usage counter at sports.bzzoiro.com. The limit resets daily."
         )
     resp.raise_for_status()
     return resp.json()
