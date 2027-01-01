@@ -185,6 +185,36 @@ def _resolve_and_append(tml_path: Path, tml_df: pd.DataFrame,
     n_dropped = len(new_rows) - len(resolved)
     if n_dropped:
         print(f"[{source}] Could not resolve IDs for {n_dropped} rows (unknown players)")
+
+    # Drop matches already present (same date + same resolved player-ID
+    # pair). TML's rows at its max date can be partial — e.g. when the year
+    # file was seeded by a supplement — and the same match may arrive from
+    # several sources. Names differ between sources; IDs do not.
+    def _key(d, w, l):
+        a, b = sorted((str(w).strip(), str(l).strip()))
+        return (int(d), a, b)
+
+    if ({"tourney_date", "winner_id", "loser_id"}.issubset(tml_df.columns)
+            and not tml_df.empty):
+        existing = {
+            _key(d, w, l)
+            for d, w, l in zip(tml_df["tourney_date"], tml_df["winner_id"], tml_df["loser_id"])
+            if pd.notna(d) and str(w).strip() and str(l).strip()
+        }
+    else:
+        existing = set()
+
+    if existing:
+        keys = [
+            _key(d, w, l)
+            for d, w, l in zip(resolved["tourney_date"], resolved["winner_id"], resolved["loser_id"])
+        ]
+        keep = [k not in existing for k in keys]
+        n_dupes = len(resolved) - sum(keep)
+        if n_dupes:
+            print(f"[{source}] {n_dupes} rows already present — skipping duplicates")
+        resolved = resolved[keep].copy()
+
     if resolved.empty:
         print(f"[{source}] No rows with resolved IDs — skipping")
         return
@@ -342,11 +372,14 @@ def supplement_from_flashscore(year: int) -> None:
         else:
             tml_df = pd.read_csv(tml_path, low_memory=False)
             tml_df["tourney_date"] = pd.to_numeric(tml_df["tourney_date"], errors="coerce")
-            tml_max = int(tml_df["tourney_date"].max())
-        new_rows = rows_all[rows_all["tourney_date"] > tml_max].copy()
+            tml_max_date = int(tml_df["tourney_date"].max()) if not tml_df.empty else 0
+        # >= rather than > : a supplement-seeded year file can hold a
+        # partial day at its max date; the ID dedup in _resolve_and_append
+        # prevents re-adding matches that are already there.
+        new_rows = rows_all[rows_all["tourney_date"] >= tml_max_date].copy()
         if new_rows.empty:
             print(f"[fs-supplement] No new rows for {tml_name} "
-                  f"(scrape max {int(rows_all['tourney_date'].max())} <= TML max {tml_max})")
+                  f"(scrape max {int(rows_all['tourney_date'].max())} < TML max {tml_max_date})")
             continue
         _resolve_and_append(tml_path, tml_df, new_rows, _resolve_id,
                             source="fs-supplement")
