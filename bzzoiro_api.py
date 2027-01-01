@@ -181,10 +181,13 @@ def get_live_matches(circuit: str | None = None) -> list[dict]:
     """
     Return all currently live matches (no disk cache — always fresh, 30 s TTL).
 
-    Each match includes current_set, current_game_score, serving_player,
-    sets_detail, and running set scores.
+    The API moved this resource from /live/ to /matches/live/ (which returns
+    a bare JSON list, not the paginated envelope). Each match includes
+    current_set, current_game_score, serving_player, sets_detail, and
+    running set scores.
     """
-    results = _get_all_pages("live")
+    data = _get("matches/live", {"limit": 200, "offset": 0})
+    results = data if isinstance(data, list) else data.get("results", [])
     if circuit:
         results = [
             m for m in results

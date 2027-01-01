@@ -371,6 +371,14 @@ def build(output, fetch=False, require_model=False, skip_analytics=False, keep_f
     now = datetime.now(timezone.utc)
     if not keep_feeds or not (output / "feeds.json").is_file():
         feeds = today_feeds(fetch, prices)
+        # A provider failure only shows up as one log line, which is how the
+        # dead /live/ endpoint went unnoticed for weeks. Surface it as a CI
+        # warning annotation so the run summary shows degraded inputs.
+        if feeds.get("errors"):
+            print(
+                "::warning::dashboard provider errors: "
+                + ", ".join(sorted(feeds["errors"]))
+            )
         # Providers are queried for the server-local calendar day (date.today()
         # in matchstat_api.get_today_odds); stamp the feed with that same day so
         # browser-local "today" checks line up. CI runners are UTC, so the
