@@ -1,0 +1,26 @@
+# Local collector VPN for tennis-data.co.uk (UK geo-fence). Mirrors the
+# horse-racing-predictions compose.vpn.yaml pattern; independent of any
+# web application containers. Requires a Proton WireGuard configuration
+# saved at local/vpn/tennis-data.conf (gitignored — contains private keys).
+name: tennis-vpn
+
+services:
+  tennis-data:
+    image: qmcgaw/gluetun:v3.41.0
+    cap_add: [NET_ADMIN]
+    devices: [/dev/net/tun:/dev/net/tun]
+    restart: unless-stopped
+    environment:
+      VPN_SERVICE_PROVIDER: custom
+      VPN_TYPE: wireguard
+      HTTPPROXY: "on"
+      HTTPPROXY_LOG: "off"
+      FIREWALL: "on"
+    ports: ["127.0.0.1:18884:8888"]
+    volumes:
+      - type: bind
+        source: ./local/vpn/tennis-data.conf
+        target: /gluetun/wireguard/wg0.conf
+        read_only: true
+        bind:
+          create_host_path: false

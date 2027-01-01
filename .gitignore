@@ -22,6 +22,9 @@ models/
 .DS_Store
 Thumbs.db
 
+# Proton WireGuard private keys and other local-only configuration
+/local/vpn/
+
 # Logs
 *.log
 
