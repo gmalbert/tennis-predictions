@@ -343,73 +343,81 @@ async def fetch_day_playwright(target: date) -> str:
 
     captured_text = []
 
-    async with async_playwright() as pw:
-        browser = await pw.chromium.launch(headless=True)
-        context = await browser.new_context(
-            user_agent=FS_HEADERS["User-Agent"],
-            extra_http_headers={
-                "x-fsign":         FS_HEADERS["x-fsign"],
-                "Referer":         FS_HEADERS["Referer"],
-                "Accept-Language": FS_HEADERS["Accept-Language"],
-            },
-            viewport={"width": 1280, "height": 900},
-        )
+    try:
+        async with async_playwright() as pw:
+            browser = await pw.chromium.launch(headless=True)
+            context = await browser.new_context(
+                user_agent=FS_HEADERS["User-Agent"],
+                extra_http_headers={
+                    "x-fsign":         FS_HEADERS["x-fsign"],
+                    "Referer":         FS_HEADERS["Referer"],
+                    "Accept-Language": FS_HEADERS["Accept-Language"],
+                },
+                viewport={"width": 1280, "height": 900},
+            )
 
-        async def on_response(response):
-            url = response.url
-            # Capture any feed response (contains our custom delimiter chars)
-            if "flashscore.com/x/feed" in url or "x/feed" in url:
-                try:
-                    text = await response.text()
-                    if "\xac" in text or "\xf7" in text:   # ¬ ÷
+            async def on_response(response):
+                url = response.url
+                # Capture any feed response (contains our custom delimiter chars)
+                if "flashscore.com/x/feed" in url or "x/feed" in url:
+                    try:
+                        text = await response.text()
+                        if "\xac" in text or "\xf7" in text:   # ¬ ÷
+                            captured_text.append(text)
+                    except Exception:
+                        pass
+
+            page = await context.new_page()
+            page.on("response", on_response)
+
+            # Navigate to the results page for this date
+            results_url = FS_RESULTS_BASE
+            try:
+                await page.goto(results_url, wait_until="networkidle", timeout=30_000)
+            except PWTimeout:
+                pass
+
+            # Also try direct feed URL
+            try:
+                resp = await page.goto(feed_url, wait_until="domcontentloaded", timeout=15_000)
+                if resp and resp.ok:
+                    text = await resp.text()
+                    if "\xac" in text or "\xf7" in text:
                         captured_text.append(text)
-                except Exception:
-                    pass
+            except PWTimeout:
+                pass
 
-        page = await context.new_page()
-        page.on("response", on_response)
-
-        # Navigate to the results page for this date
-        results_url = FS_RESULTS_BASE
-        try:
-            await page.goto(results_url, wait_until="networkidle", timeout=30_000)
-        except PWTimeout:
-            pass
-
-        # Also try direct feed URL
-        try:
-            resp = await page.goto(feed_url, wait_until="domcontentloaded", timeout=15_000)
-            if resp and resp.ok:
-                text = await resp.text()
-                if "\xac" in text or "\xf7" in text:
-                    captured_text.append(text)
-        except PWTimeout:
-            pass
-
-        await page.wait_for_timeout(PAGE_DELAY_MS)
-        await browser.close()
+            await page.wait_for_timeout(PAGE_DELAY_MS)
+            await browser.close()
+    except Exception as e:
+        # Browser missing, blocked, or crashed — never abort the whole
+        # scrape; the day is simply skipped (or served by the cache).
+        print(f" (playwright failed: {str(e)[:80]})", end="", flush=True)
+        return ""
 
     return "\n".join(captured_text)
 
 
-async def fetch_day_requests(target: date) -> str:
+async def fetch_day_requests(target: date) -> tuple[str, int]:
     """
-    Try to fetch the Flashscore results feed for `target` date using requests
-    (cheaper than Playwright; may fail if Cloudflare blocks).
+    Try to fetch the Flashscore results feed for `target` date using requests.
+    Returns (payload, http_status); status 0 means a transport error. A 200
+    with no delimiter payload is a legitimately empty day (retention edge),
+    not a block.
     """
     offset = int((target - date.today()).days)
     if offset < -FS_MAX_LOOKBACK:
-        return ""
+        return "", 200   # beyond feed retention — empty, not blocked
     feed_url = FS_OFFSET_FEED.format(offset=offset)
 
     import requests as _requests
     try:
         resp = _requests.get(feed_url, headers=FS_HEADERS, timeout=15)
         if resp.ok and ("\xac" in resp.text or "\xf7" in resp.text):
-            return resp.text
+            return resp.text, 200
+        return "", resp.status_code
     except Exception:
-        pass
-    return ""
+        return "", 0
 
 
 # ---------------------------------------------------------------------------
@@ -439,10 +447,14 @@ async def scrape_date_range(start: date, end: date,
         is_fresh = (today - current).days <= max(fresh_days, 0)
         raw = None if is_fresh else load_cache(cache_key)
         if raw is None:
-            raw = await fetch_day_requests(current)
-            if not raw:
-                print(" → requests blocked, trying Playwright…", end="", flush=True)
+            raw, status = await fetch_day_requests(current)
+            if not raw and status in (0, 401, 403, 429):
+                # genuinely blocked (bot check / rate limit) — try a real browser
+                print(f" → requests blocked (HTTP {status or 'err'}), "
+                      "trying Playwright…", end="", flush=True)
                 raw = await fetch_day_playwright(current)
+            elif not raw:
+                print(f" — feed empty (HTTP {status})", end="", flush=True)
             if raw:
                 save_cache(cache_key, raw)
             elif is_fresh and (cached := load_cache(cache_key)):

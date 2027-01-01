@@ -35,6 +35,23 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # ── 2b. Playwright browser for the Flashscore scrape fallback ─────────
+      # Some Flashscore offset feeds 403 plain requests from datacenter IPs;
+      # a real Chromium fetches them fine. Cached by the installed library
+      # version so the ~170MB download only happens when it changes.
+      - name: Resolve Playwright version
+        id: pwver
+        run: echo "version=$(pip show playwright | awk '/^Version:/{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-chromium-${{ steps.pwver.outputs.version }}
+
+      - name: Install Playwright Chromium
+        run: python -m playwright install chromium
+
       # ── 3. Download latest TML match data ─────────────────────────────────
       # Re-downloads current year + challenger + ongoing_tourneys.csv only.
       # Full re-download of all 111 files skipped (historical CSVs don't change).
