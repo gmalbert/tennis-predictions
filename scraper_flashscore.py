@@ -1,25 +1,30 @@
 """
 scraper_flashscore.py
 ---------------------
-Scrape **completed** ATP tennis match results from Flashscore for a given
-year.
+Scrape **completed** tennis match results from Flashscore.
 
-Flashscore has heavy bot-protection, so we use Playwright to:
-  1. Navigate to the tennis results archive page for each calendar week.
-  2. Intercept the internal XHR/fetch feed responses.
-  3. Parse them using the same custom-delimiter logic as the live feed.
-  4. Cache every raw feed payload to disk.
+Flashscore serves roughly the last 8 days of results through offset feeds
+(`f_2_{offset}_2_en-gb_1`, offset 0 = today, -1 = yesterday, …); deeper
+history is not available this way. Each day's raw feed payload is cached
+so re-runs never re-fetch completed days (use --fresh-days to bypass the
+cache for the newest days, whose matches may have finished after the first
+capture). If plain requests are blocked, a Playwright browser fetches the
+same feed URLs.
 
-The feed format is identical to the live-schedule feed documented in
-05_scheduling.md (fields delimited by ¬ and ÷, sections by ~), with
-the key difference that we target status code "3" (finished) matches.
+The feed is the same custom-delimiter format as the live feed documented
+in 05_scheduling.md (fields delimited by ¬ and ÷, sections by ~); only
+finished matches (status code "3") are kept. Tournament headers carry a
+circuit category (e.g. "ATP - SINGLES", "EXHIBITION - MEN", "ITF MEN -
+SINGLES") preserved in the `fs_category` column so downstream consumers
+can keep exhibitions/WTA/doubles out of an ATP singles model.
 
-Output: data_files/flashscore_results_<year>.csv  (Sackmann-schema)
+Output: data_files/flashscore_results_<year>.csv  (Sackmann schema +
+fs_category), partitioned by each match's own year.
 
 Usage:
-    python scraper_flashscore.py              # year=2025
-    python scraper_flashscore.py --year 2024
-    python scraper_flashscore.py --start-date 2025-01-01 --end-date 2025-03-01
+    python scraper_flashscore.py                       # last 8 days → yesterday
+    python scraper_flashscore.py --fresh-days 3        # daily refresh
+    python scraper_flashscore.py --start-date 2026-12-28 --end-date 2026-12-31
     python scraper_flashscore.py --clear-cache
 """
 
@@ -49,9 +54,11 @@ OUT_DIR.mkdir(parents=True, exist_ok=True)
 # Live feed URL (from 05_scheduling.md) – works for today's matches
 FS_LIVE_URL = "https://www.flashscore.com/x/feed/f_2_0_2_en-gb_1"
 
-# Historical/results-by-date feed – Flashscore's internal date feed
-# The date parameter is a Unix timestamp for the desired day
-FS_DATE_FEED = "https://www.flashscore.com/x/feed/d_su_1_en-gb_1_{ts}"
+# Results-by-day feed: day offsets from today (0 = today, -1 = yesterday, …).
+# Flashscore serves roughly the last 8 days this way; deeper offsets return an
+# empty payload. (The old d_su_1_en-gb_1_{ts} dated feed no longer exists.)
+FS_OFFSET_FEED = "https://www.flashscore.com/x/feed/f_2_{offset}_2_en-gb_1"
+FS_MAX_LOOKBACK = 8
 
 # Results archive page – Playwright navigates here per date
 FS_RESULTS_BASE = "https://www.flashscore.com/tennis/#/results/"
@@ -144,12 +151,25 @@ def _extract_tournament_name(header: str) -> str:
     return header.strip()
 
 
-def _extract_level(header: str) -> str:
-    h = header.lower()
+def _extract_level(header: str, category: str = "") -> str:
+    if category.startswith("EXHIBITION"):
+        return "E"   # exhibitions never count toward the model's match pool
+    h = (category + " " + header).lower()
     for k, v in LEVEL_MAP.items():
         if k in h:
             return v
     return "A"
+
+
+def _extract_category(header: str) -> str:
+    """
+    Circuit/draw prefix before ': ' in a tournament header, e.g.
+    'ATP - SINGLES', 'ATP - DOUBLES', 'ITF MEN - SINGLES',
+    'EXHIBITION - MEN', 'MIXED DOUBLES', 'TEAMS - MIX'.
+    """
+    if ": " in header:
+        return header.split(": ", 1)[0].strip().upper()
+    return ""
 
 
 def _build_score(fields: dict) -> str:
@@ -165,12 +185,22 @@ def _build_score(fields: dict) -> str:
 
 def _determine_winner(fields: dict) -> tuple[str, str]:
     """
-    Return (winner_name, loser_name) based on set scores.
+    Return (winner_name, loser_name) based on the feed's own data.
     Flashscore AE = player1 name, AF = player2 name.
-    Player who won more sets wins.  Ties go to the higher-set-score player.
+
+    AG/AH carry the sets won by each side as computed by Flashscore itself —
+    authoritative even for mid-match retirements and best-of-five matches.
+    Fall back to counting set scores (BA/BB, BC/BD, …) when absent.
     """
     p1 = fields.get("AE", "")
     p2 = fields.get("AF", "")
+    try:
+        s1 = int(fields.get("AG", "") or 0)
+        s2 = int(fields.get("AH", "") or 0)
+        if s1 or s2:
+            return (p1, p2) if s1 > s2 else (p2, p1)
+    except (ValueError, TypeError):
+        pass
     p1_sets = p2_sets = 0
     for p1_key, p2_key in [("BA", "BB"), ("BC", "BD"), ("BE", "BF"), ("BG", "BH")]:
         try:
@@ -193,6 +223,7 @@ def parse_feed(raw: str, target_date_str: str = "") -> list[dict]:
     current_tourney   = ""
     current_surface   = "Hard"
     current_level     = "A"
+    current_category  = ""
     current_date_norm = target_date_str.replace("-", "") if target_date_str else ""
     rows: list[dict] = []
     match_num = 0
@@ -207,7 +238,8 @@ def parse_feed(raw: str, target_date_str: str = "") -> list[dict]:
             hdr = fields["ZA"]
             current_tourney   = _extract_tournament_name(hdr)
             current_surface   = _extract_surface(hdr)
-            current_level     = _extract_level(hdr)
+            current_category  = _extract_category(hdr)
+            current_level     = _extract_level(hdr, current_category)
             current_date_norm = ""   # reset per tournament
             continue
 
@@ -282,6 +314,7 @@ def parse_feed(raw: str, target_date_str: str = "") -> list[dict]:
             "l_SvGms": None, "l_bpSaved": None, "l_bpFaced": None,
             "winner_rank": None, "winner_rank_points": None,
             "loser_rank":  None, "loser_rank_points":  None,
+            "fs_category":        current_category,
         })
 
     return rows
@@ -293,17 +326,20 @@ def parse_feed(raw: str, target_date_str: str = "") -> list[dict]:
 
 async def fetch_day_playwright(target: date) -> str:
     """
-    Navigate to Flashscore tennis results for `target` date.
-    Intercept the internal feed XHR and return the raw text payload.
+    Fetch the Flashscore results feed for `target` date with a real browser
+    (fallback when plain requests are blocked). Navigates the results page
+    first so the feed request looks like it comes from a browsing session.
     """
-    ts = int(datetime(target.year, target.month, target.day, 0, 0, 0,
-                      tzinfo=timezone.utc).timestamp())
-    feed_url = FS_DATE_FEED.format(ts=ts)
+    offset = int((target - date.today()).days)
+    if offset < -FS_MAX_LOOKBACK:
+        return ""
+    feed_url = FS_OFFSET_FEED.format(offset=offset)
 
     try:
         from playwright.async_api import async_playwright, TimeoutError as PWTimeout
     except ImportError:
-        raise SystemExit("pip install playwright && playwright install chromium")
+        print(" (playwright unavailable)", end="", flush=True)
+        return ""
 
     captured_text = []
 
@@ -358,14 +394,15 @@ async def fetch_day_playwright(target: date) -> str:
 
 async def fetch_day_requests(target: date) -> str:
     """
-    Try to fetch the Flashscore feed for `target` date using requests
+    Try to fetch the Flashscore results feed for `target` date using requests
     (cheaper than Playwright; may fail if Cloudflare blocks).
     """
-    import requests as _requests
-    ts = int(datetime(target.year, target.month, target.day,
-                      tzinfo=timezone.utc).timestamp())
-    feed_url = FS_DATE_FEED.format(ts=ts)
+    offset = int((target - date.today()).days)
+    if offset < -FS_MAX_LOOKBACK:
+        return ""
+    feed_url = FS_OFFSET_FEED.format(offset=offset)
 
+    import requests as _requests
     try:
         resp = _requests.get(feed_url, headers=FS_HEADERS, timeout=15)
         if resp.ok and ("\xac" in resp.text or "\xf7" in resp.text):
@@ -379,13 +416,19 @@ async def fetch_day_requests(target: date) -> str:
 # Main scrape loop
 # ---------------------------------------------------------------------------
 
-async def scrape_date_range(start: date, end: date) -> pd.DataFrame:
+async def scrape_date_range(start: date, end: date,
+                             fresh_days: int = 0) -> pd.DataFrame:
     """
     Iterate over each day in [start, end] and collect completed matches.
     Uses requests first (fast); falls back to Playwright if blocked.
+
+    Days within `fresh_days` of today skip the payload cache on read (their
+    matches may have finished after the payload was first captured) but can
+    still fall back to a cached copy if the fresh fetch returns nothing.
     """
     all_rows: list[dict] = []
     seen_keys: set[str] = set()
+    today = date.today()
 
     current = start
     while current <= end:
@@ -393,7 +436,8 @@ async def scrape_date_range(start: date, end: date) -> pd.DataFrame:
         cache_key = f"fs_{date_str}"
         print(f"  [FS] {date_str}", end="", flush=True)
 
-        raw = load_cache(cache_key)
+        is_fresh = (today - current).days <= max(fresh_days, 0)
+        raw = None if is_fresh else load_cache(cache_key)
         if raw is None:
             raw = await fetch_day_requests(current)
             if not raw:
@@ -401,11 +445,13 @@ async def scrape_date_range(start: date, end: date) -> pd.DataFrame:
                 raw = await fetch_day_playwright(current)
             if raw:
                 save_cache(cache_key, raw)
-            else:
-                print(" — no data")
-                current += timedelta(days=1)
-                await asyncio.sleep(0.5)
-                continue
+            elif is_fresh and (cached := load_cache(cache_key)):
+                raw = cached
+                print(" — fresh fetch empty, using cached payload", end="", flush=True)
+        if not raw:
+            print(" — no data")
+            current += timedelta(days=1)
+            continue
 
         rows = parse_feed(raw, date_str)
 
@@ -426,7 +472,7 @@ async def scrape_date_range(start: date, end: date) -> pd.DataFrame:
         current += timedelta(days=1)
         await asyncio.sleep(0.3)
 
-    df = pd.DataFrame(all_rows, columns=SACKMANN_COLS)
+    df = pd.DataFrame(all_rows, columns=SACKMANN_COLS + ["fs_category"])
     df = df.sort_values("tourney_date").reset_index(drop=True)
     return df
 
@@ -437,11 +483,16 @@ async def scrape_date_range(start: date, end: date) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Scrape Flashscore completed results")
-    parser.add_argument("--year",       type=int, default=2025)
+    parser.add_argument("--year",       type=int, default=None,
+                        help="Legacy: only used with no --start-date to pick a year")
     parser.add_argument("--start-date", type=str, default=None,
-                        help="YYYY-MM-DD  (overrides --year start)")
+                        help="YYYY-MM-DD  (default: 8 days ago — the feed's retention)")
     parser.add_argument("--end-date",   type=str, default=None,
                         help="YYYY-MM-DD  (defaults to yesterday)")
+    parser.add_argument("--fresh-days", type=int, default=0,
+                        help="Re-fetch the newest N days instead of trusting the "
+                             "payload cache (matches may have finished after "
+                             "the first capture)")
     parser.add_argument("--clear-cache", action="store_true")
     args = parser.parse_args()
 
@@ -450,20 +501,38 @@ def main() -> None:
             f.unlink()
         print(f"[FS] Cache cleared ({CACHE_DIR})")
 
-    yesterday = date.today() - timedelta(days=1)
-    start = date.fromisoformat(args.start_date) if args.start_date else date(args.year, 1, 1)
-    end   = date.fromisoformat(args.end_date)   if args.end_date   else min(date(args.year, 12, 31), yesterday)
+    today = date.today()
+    yesterday = today - timedelta(days=1)
+    start = date.fromisoformat(args.start_date) if args.start_date \
+        else today - timedelta(days=FS_MAX_LOOKBACK)
+    if args.end_date:
+        end = date.fromisoformat(args.end_date)
+    elif args.year:
+        end = min(date(args.year, 12, 31), yesterday)
+    else:
+        end = yesterday
 
     print(f"[FS] Scraping {start} → {end}…")
-    df = asyncio.run(scrape_date_range(start, end))
+    df = asyncio.run(scrape_date_range(start, end, fresh_days=args.fresh_days))
 
     if df.empty:
         print("[FS] No data scraped.")
         return
 
-    out_path = OUT_DIR / f"flashscore_results_{args.year}.csv"
-    df.to_csv(out_path, index=False)
-    print(f"\n[FS] Saved {len(df)} matches → {out_path}")
+    # Drop rows without a usable date — they cannot be keyed or supplemented
+    df["tourney_date"] = df["tourney_date"].astype(str)
+    undated = df["tourney_date"].isin(["", "None", "nan"])
+    if undated.any():
+        print(f"[FS] Dropping {int(undated.sum())} rows without a match date")
+        df = df[~undated]
+
+    # Partition by the match's own year so a New-Year-spanning window lands
+    # in the right per-year file.
+    for yr, grp in df.groupby(df["tourney_date"].str[:4]):
+        out = grp.sort_values("tourney_date").reset_index(drop=True)
+        out_path = OUT_DIR / f"flashscore_results_{yr}.csv"
+        out.to_csv(out_path, index=False)
+        print(f"[FS] Saved {len(out)} matches → {out_path}")
 
 
 if __name__ == "__main__":

@@ -104,6 +104,108 @@ def update(year: int | None = None, full: bool = False) -> None:
     print(f"[TML] Done — {ok}/{len(files)} files updated.")
 
 
+def _build_name_lookups() -> tuple[dict[str, str], dict[str, str]]:
+    """
+    Build (full-name → TML player-ID, last-name → TML player-ID) lookups
+    from all TML annual main-tour files.
+
+    TML IDs are proprietary (e.g. "B0BI"); they are NOT the same as Sackmann
+    numeric IDs.  We derive them from TML's own name columns.
+    """
+    name_to_id: dict[str, str] = {}
+    lastname_to_id: dict[str, str] = {}   # last word of name → id (for abbreviated names)
+    for f in sorted(glob.glob(str(TML_DATA / "[0-9][0-9][0-9][0-9].csv"))):
+        try:
+            chunk = pd.read_csv(
+                f,
+                usecols=["winner_name", "winner_id", "loser_name", "loser_id"],
+                low_memory=False,
+            )
+            for nc, ic in [("winner_name", "winner_id"), ("loser_name", "loser_id")]:
+                for name, pid in zip(chunk[nc], chunk[ic]):
+                    name = str(name or "").strip()
+                    pid  = str(pid  or "").strip()
+                    if not name or not pid or pid in ("nan", "None", ""):
+                        continue
+                    name_lower = name.lower()
+                    name_to_id[name_lower] = pid
+                    # Index by last token (surname) for abbreviated-name matching
+                    last = name_lower.rsplit(" ", 1)[-1]
+                    lastname_to_id.setdefault(last, pid)   # first occurrence wins
+        except Exception:
+            pass
+    print(f"[supplement] Name->ID lookup: {len(name_to_id):,} full names, "
+          f"{len(lastname_to_id):,} last-name entries")
+    return name_to_id, lastname_to_id
+
+
+def _make_id_resolver(name_to_id: dict[str, str],
+                      lastname_to_id: dict[str, str]):
+    """
+    Return a resolver turning source-format player names ("Lastname F." or
+    "Firstname Lastname") into TML player IDs ("" when unknown).
+    """
+    def _resolve_id(raw_name: str) -> str:
+        name = str(raw_name or "").strip()
+        # Direct full-name hit (handles unusual rows that already have full names)
+        hit = name_to_id.get(name.lower())
+        if hit:
+            return hit
+        # Extract surname from "Lastname F." → "Lastname"
+        m_abbr = re.match(r"^(.+?)\s+[A-Z]\.$", name)
+        if m_abbr:
+            surname = m_abbr.group(1).lower().strip()
+        else:
+            # Fallback: last space-separated token
+            surname = name.lower().rsplit(" ", 1)[-1]
+        # Scan full-name dict for any entry whose last token matches
+        for full, pid in name_to_id.items():
+            if full.rsplit(" ", 1)[-1] == surname:
+                return pid
+        # Last resort: direct last-name index
+        return lastname_to_id.get(surname, "")
+
+    return _resolve_id
+
+
+def _resolve_and_append(tml_path: Path, tml_df: pd.DataFrame,
+                        new_rows: pd.DataFrame, resolve, source: str) -> None:
+    """
+    Resolve TML player IDs for `new_rows`, drop unresolvable ones, and
+    append the rest to the TML annual file at `tml_path` (sorted by date).
+    """
+    new_rows = new_rows.copy()
+    new_rows["winner_id"] = new_rows["winner_name"].apply(resolve)
+    new_rows["loser_id"]  = new_rows["loser_name"].apply(resolve)
+
+    resolved = new_rows[
+        (new_rows["winner_id"].str.strip() != "") &
+        (new_rows["loser_id"].str.strip()  != "")
+    ].copy()
+    n_dropped = len(new_rows) - len(resolved)
+    if n_dropped:
+        print(f"[{source}] Could not resolve IDs for {n_dropped} rows (unknown players)")
+    if resolved.empty:
+        print(f"[{source}] No rows with resolved IDs — skipping")
+        return
+
+    # Never leak scraper-only helper columns into the TML schema
+    resolved = resolved.drop(columns=["fs_category"], errors="ignore")
+
+    d_min = int(resolved["tourney_date"].min())
+    d_max = int(resolved["tourney_date"].max())
+    print(f"[{source}] Appending {len(resolved)} rows "
+          f"(dates {d_min} – {d_max}) to {tml_path.name}")
+
+    combined = pd.concat([tml_df, resolved], ignore_index=True, sort=False)
+    combined["tourney_date"] = pd.to_numeric(combined["tourney_date"], errors="coerce")
+    combined = combined.sort_values(
+        ["tourney_date", "tourney_id", "match_num"], na_position="last"
+    ).reset_index(drop=True)
+    combined.to_csv(tml_path, index=False)
+    print(f"[{source}] {tml_path.name} saved — {len(combined):,} rows total")
+
+
 def supplement_from_tennis_data_co_uk(year: int) -> None:
     """
     Download the tennis-data.co.uk XLSX for `year`, convert it to TML schema,
@@ -127,57 +229,9 @@ def supplement_from_tennis_data_co_uk(year: int) -> None:
         print(f"[supplement] {tml_path.name} not found — skipping")
         return
 
-    # ── 1. Build last-name → TML player-ID lookup from all TML annual files ───
-    # TML IDs are proprietary (e.g. "B0BI"); they are NOT the same as Sackmann
-    # numeric IDs.  We derive them from TML's own name columns.
-    name_to_id: dict[str, str] = {}
-    lastname_to_id: dict[str, str] = {}   # last word of name → id (for TD abbreviated names)
-    for f in sorted(glob.glob(str(TML_DATA / "[0-9][0-9][0-9][0-9].csv"))):
-        try:
-            chunk = pd.read_csv(
-                f,
-                usecols=["winner_name", "winner_id", "loser_name", "loser_id"],
-                low_memory=False,
-            )
-            for nc, ic in [("winner_name", "winner_id"), ("loser_name", "loser_id")]:
-                for name, pid in zip(chunk[nc], chunk[ic]):
-                    name = str(name or "").strip()
-                    pid  = str(pid  or "").strip()
-                    if not name or not pid or pid in ("nan", "None", ""):
-                        continue
-                    name_lower = name.lower()
-                    name_to_id[name_lower] = pid
-                    # Index by last token (surname) for abbreviated-name matching
-                    last = name_lower.rsplit(" ", 1)[-1]
-                    lastname_to_id.setdefault(last, pid)   # first occurrence wins
-        except Exception:
-            pass
-    print(f"[supplement] Name->ID lookup: {len(name_to_id):,} full names, "
-          f"{len(lastname_to_id):,} last-name entries")
-
-    def _resolve_id(raw_name: str) -> str:
-        """
-        Return a TML player ID for a tennis-data.co.uk player name.
-        TD uses "Lastname F." format; TML uses "Firstname Lastname".
-        """
-        name = str(raw_name or "").strip()
-        # Direct full-name hit (handles unusual rows that already have full names)
-        hit = name_to_id.get(name.lower())
-        if hit:
-            return hit
-        # Extract surname from "Lastname F." → "Lastname"
-        m_abbr = re.match(r"^(.+?)\s+[A-Z]\.$", name)
-        if m_abbr:
-            surname = m_abbr.group(1).lower().strip()
-        else:
-            # Fallback: last space-separated token
-            surname = name.lower().rsplit(" ", 1)[-1]
-        # Scan full-name dict for any entry whose last token matches
-        for full, pid in name_to_id.items():
-            if full.rsplit(" ", 1)[-1] == surname:
-                return pid
-        # Last resort: direct last-name index
-        return lastname_to_id.get(surname, "")
+    # ── 1. Build name → TML player-ID lookups ──────────────────────────────────
+    name_to_id, lastname_to_id = _build_name_lookups()
+    _resolve_id = _make_id_resolver(name_to_id, lastname_to_id)
 
     # ── 2. Load TML max date ───────────────────────────────────────────────────
     tml_df = pd.read_csv(tml_path, low_memory=False)
@@ -215,34 +269,80 @@ def supplement_from_tennis_data_co_uk(year: int) -> None:
             )
         return
 
-    # ── 4. Resolve player IDs ─────────────────────────────────────────────────
-    new_rows["winner_id"] = new_rows["winner_name"].apply(_resolve_id)
-    new_rows["loser_id"]  = new_rows["loser_name"].apply(_resolve_id)
+    # ── 4. Resolve IDs and append ─────────────────────────────────────────────
+    _resolve_and_append(tml_path, tml_df, new_rows, _resolve_id,
+                        source="supplement")
 
-    resolved = new_rows[
-        (new_rows["winner_id"].str.strip() != "") &
-        (new_rows["loser_id"].str.strip()  != "")
-    ].copy()
-    n_dropped = len(new_rows) - len(resolved)
-    if n_dropped:
-        print(f"[supplement] Could not resolve IDs for {n_dropped} rows (unknown players)")
-    if resolved.empty:
-        print("[supplement] No rows with resolved IDs — skipping")
+
+def supplement_from_flashscore(year: int) -> None:
+    """
+    Append recent Flashscore results (ATP singles only) to TML's annual
+    files, filling the gap newer than TML's max ingest date.
+
+    tennis-data.co.uk stopped publishing in Nov 2026; Flashscore's offset
+    feeds (see scraper_flashscore.py) cover roughly the last 8 days, which
+    is fresher than TML's ~2–3 week ingest lag. Exhibitions, WTA, ITF and
+    every doubles/teams draw are excluded — the model is built on TML's
+    ATP singles files. Challenger rows go to the challenger file.
+    Supplemented rows are transient: the next TML re-download replaces
+    the file and the supplement re-appends whatever is still missing.
+    """
+    fs_csv = Path(__file__).parent / "data_files" / f"flashscore_results_{year}.csv"
+    if not fs_csv.exists():
+        print(f"[fs-supplement] {fs_csv.name} not found — skipping "
+              "(run scraper_flashscore.py first)")
+        return
+    fs_df = pd.read_csv(fs_csv, low_memory=False)
+    if fs_df.empty:
+        print(f"[fs-supplement] {fs_csv.name} is empty — skipping")
         return
 
-    d_min = int(resolved["tourney_date"].min())
-    d_max = int(resolved["tourney_date"].max())
-    print(f"[supplement] Appending {len(resolved)} rows "
-          f"(dates {d_min} – {d_max}) to {tml_path.name}")
+    # ATP singles only (plus challengers); never doubles/teams draws.
+    if "fs_category" in fs_df.columns:
+        cat = fs_df["fs_category"].astype(str).str.upper()
+        keep = (
+            (cat.str.startswith("ATP", na=False)
+             | cat.str.contains("CHALLENGER", na=False))
+            & ~cat.str.contains("DOUBLES", na=False)
+            & ~cat.str.contains("MIX", na=False)
+        )
+    else:
+        # older scrape format without the category column: filter by level
+        keep = ~fs_df["tourney_level"].astype(str).isin(["I", "E"])
+    fs_df = fs_df[keep].copy()
+    if fs_df.empty:
+        print(f"[fs-supplement] No ATP singles rows for {year} — skipping")
+        return
 
-    # ── 5. Merge, sort, save ──────────────────────────────────────────────────
-    combined = pd.concat([tml_df, resolved], ignore_index=True, sort=False)
-    combined["tourney_date"] = pd.to_numeric(combined["tourney_date"], errors="coerce")
-    combined = combined.sort_values(
-        ["tourney_date", "tourney_id", "match_num"], na_position="last"
-    ).reset_index(drop=True)
-    combined.to_csv(tml_path, index=False)
-    print(f"[supplement] {tml_path.name} saved — {len(combined):,} rows total")
+    fs_df["tourney_date"] = pd.to_numeric(fs_df["tourney_date"], errors="coerce")
+    fs_df = fs_df[fs_df["tourney_date"].notna()].copy()
+
+    name_to_id, lastname_to_id = _build_name_lookups()
+    _resolve_id = _make_id_resolver(name_to_id, lastname_to_id)
+
+    level = fs_df["tourney_level"].astype(str)
+    splits = (
+        (f"{year}.csv",             fs_df[level != "C"]),
+        (f"{year}_challenger.csv",  fs_df[level == "C"]),
+    )
+    for tml_name, rows_all in splits:
+        if rows_all.empty:
+            continue
+        tml_path = TML_DATA / tml_name
+        if not tml_path.exists():
+            print(f"[fs-supplement] {tml_name} not published yet — "
+                  f"holding {len(rows_all)} scraped rows")
+            continue
+        tml_df = pd.read_csv(tml_path, low_memory=False)
+        tml_df["tourney_date"] = pd.to_numeric(tml_df["tourney_date"], errors="coerce")
+        tml_max = int(tml_df["tourney_date"].max())
+        new_rows = rows_all[rows_all["tourney_date"] > tml_max].copy()
+        if new_rows.empty:
+            print(f"[fs-supplement] No new rows for {tml_name} "
+                  f"(scrape max {int(rows_all['tourney_date'].max())} <= TML max {tml_max})")
+            continue
+        _resolve_and_append(tml_path, tml_df, new_rows, _resolve_id,
+                            source="fs-supplement")
 
 
 if __name__ == "__main__":
@@ -252,14 +352,18 @@ if __name__ == "__main__":
     parser.add_argument("--full", action="store_true",
                         help="Re-download all 111 files")
     parser.add_argument("--supplement", action="store_true",
-                        help="After TML update, fill the TML lag gap with tennis-data.co.uk data")
+                        help="After TML update, fill the TML lag gap with tennis-data.co.uk "
+                             "and Flashscore results")
     args = parser.parse_args()
     year = args.year or datetime.date.today().year
     update(year=year, full=args.full)
     if args.supplement:
-        # Supplement the requested year; when it isn't published yet (or we're
-        # early in a new year and December results are still trickling in),
-        # also supplement the previous year, which is where those rows land.
+        # tennis-data.co.uk supplement (frozen at Nov 2026 as of Jan 2027;
+        # kept for when/if the site resumes publishing)
         supplement_from_tennis_data_co_uk(year=year)
         if _needs_prev_year(year):
             supplement_from_tennis_data_co_uk(year=year - 1)
+        # Flashscore supplement: the fresher source for the TML lag gap
+        supplement_from_flashscore(year=year)
+        if _needs_prev_year(year):
+            supplement_from_flashscore(year=year - 1)

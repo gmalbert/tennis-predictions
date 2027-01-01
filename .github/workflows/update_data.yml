@@ -40,6 +40,14 @@ jobs:
       # Full re-download of all 111 files skipped (historical CSVs don't change).
       # --supplement also downloads the tennis-data.co.uk XLSX and appends any
       # rows newer than TML's latest date, filling TML's typical ~2-week lag.
+      # ── 3a. Scrape recent completed results from Flashscore ────────────────
+      # Offset feeds cover roughly the last 8 days — fresher than TML's
+      # ~2-3 week ingest lag. The supplement in the next step appends any
+      # ATP singles results newer than TML's own data to the TML files.
+      # Non-fatal: without a scrape the supplement simply no-ops.
+      - name: Scrape recent Flashscore results
+        run: python scraper_flashscore.py --fresh-days 3 || echo "[warn] Flashscore results scrape failed — continuing"
+
       - name: Update TML data (current year + TD supplement)
         run: python update_tml_data.py --supplement
 
