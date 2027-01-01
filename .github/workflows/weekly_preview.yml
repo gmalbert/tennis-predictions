@@ -14,6 +14,14 @@ on:
 permissions:
   contents: write
 
+# Same group as the daily update: both push data commits to main, and
+# GitHub can delay scheduled runs by hours (e.g. the daily run started
+# ~8h late on 2027-01-01). Serializing prevents overlapping runs from
+# racing to push and rejecting each other.
+concurrency:
+  group: daily-tennis-data
+  cancel-in-progress: false
+
 jobs:
   preview:
     runs-on: ubuntu-latest
@@ -45,5 +53,17 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data_files/weekly_preview.md
-          git diff --cached --quiet || git commit -m "chore: weekly tennis preview"
-          git push
+          if git diff --cached --quiet; then
+            echo "[commit] nothing to commit — preview unchanged"
+          else
+            git commit -m "chore: weekly tennis preview"
+            # Main can move while this job runs (user pushes, or the daily
+            # update workflow). If the push is rejected, rebase and retry
+            # instead of failing the run.
+            if ! git push; then
+              echo "[commit] push rejected — rebasing on updated main and retrying"
+              git fetch --deepen=50 origin main
+              git rebase origin/main
+              git push
+            fi
+          fi

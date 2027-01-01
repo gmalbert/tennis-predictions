@@ -53,6 +53,31 @@ def _download(filename: str) -> bool:
         return False
 
 
+NEW_YEAR_GRACE_DAYS = 45  # TML lags ~2-3 weeks; refresh the previous year
+                          # through mid-February so late-arriving results
+                          # (and a late-publishing new year) are never missed.
+
+
+def _needs_prev_year(year: int) -> bool:
+    """
+    True when the previous calendar year's TML files should also be
+    refreshed alongside `year`:
+
+    - During the first weeks of a new year, while December results are
+      still trickling into the previous year's file (TML's ingest lag)
+      and the new year's file may not even be published yet (TML 404s
+      e.g. 2027.csv for the first days of January).
+    - Any time the current year's main file is absent locally, which
+      means upstream hasn't published it yet.
+    """
+    today = datetime.date.today()
+    if today.year != year:
+        return False
+    early_year = today.timetuple().tm_yday <= NEW_YEAR_GRACE_DAYS
+    current_missing = not (TML_DATA / f"{year}.csv").exists()
+    return early_year or current_missing
+
+
 def update(year: int | None = None, full: bool = False) -> None:
     if year is None:
         year = datetime.date.today().year
@@ -71,6 +96,9 @@ def update(year: int | None = None, full: bool = False) -> None:
             "ongoing_tourneys.csv",
         ]
         print(f"[TML] Incremental update for {year}")
+        if _needs_prev_year(year):
+            files += [f"{year - 1}.csv", f"{year - 1}_challenger.csv"]
+            print(f"[TML] New-year grace: also refreshing {year - 1} files")
 
     ok = sum(_download(f) for f in files)
     print(f"[TML] Done — {ok}/{len(files)} files updated.")
@@ -158,7 +186,9 @@ def supplement_from_tennis_data_co_uk(year: int) -> None:
     print(f"[supplement] TML max date for {year}: {tml_max}")
 
     # ── 3. Download & convert tennis-data.co.uk ───────────────────────────────
-    xlsx_path = td.download_xlsx(year)
+    # force=True: a committed copy of {year}.xlsx may exist in the repo and be
+    # months stale; the supplement only makes sense with the current workbook.
+    xlsx_path = td.download_xlsx(year, force=True)
     if xlsx_path is None:
         print(f"[supplement] tennis-data.co.uk {year}.xlsx unavailable — skipping")
         return
@@ -214,6 +244,12 @@ if __name__ == "__main__":
     parser.add_argument("--supplement", action="store_true",
                         help="After TML update, fill the TML lag gap with tennis-data.co.uk data")
     args = parser.parse_args()
-    update(year=args.year, full=args.full)
+    year = args.year or datetime.date.today().year
+    update(year=year, full=args.full)
     if args.supplement:
-        supplement_from_tennis_data_co_uk(year=args.year or datetime.date.today().year)
+        # Supplement the requested year; when it isn't published yet (or we're
+        # early in a new year and December results are still trickling in),
+        # also supplement the previous year, which is where those rows land.
+        supplement_from_tennis_data_co_uk(year=year)
+        if _needs_prev_year(year):
+            supplement_from_tennis_data_co_uk(year=year - 1)

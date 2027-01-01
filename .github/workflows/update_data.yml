@@ -44,7 +44,7 @@ jobs:
         run: python update_tml_data.py --supplement
 
       - name: Ingest current tennis-data.co.uk workbook
-        run: python ingest_tennis_data_co_uk.py --year "$(date -u +%Y)" || echo "[warn] tennis-data.co.uk ingestion unavailable — continuing"
+        run: python ingest_tennis_data_co_uk.py --year "$(date -u +%Y)" --refresh || echo "[warn] tennis-data.co.uk ingestion unavailable — continuing"
 
       # ── 3b. Snapshot today's Flashscore pre-match odds ────────────────────
       # Appends one row per (match × bookmaker) to
@@ -119,29 +119,60 @@ jobs:
       # Cloudflare's connected build, which regenerates the remaining static
       # snapshots offline from these artifacts and deploys the dashboard.
       # feeds.json rides along so the deployed build has the day's fixtures.
+      #
+      # Every artifact is staged individually and skipped when absent: at
+      # the start of a new year the upstream feeds haven't published the
+      # new year's files yet (TML 404s e.g. 2027.csv for the first days of
+      # January), and a missing pathspec would abort the whole job with
+      # "fatal: pathspec ... did not match any files" (exit 128). The
+      # previous year's files are included because TML's ingest lag keeps
+      # adding late results to them well into January.
       - name: Commit updated data
         id: commit
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           current_year=$(date -u +%Y)
-          git add tml-data/"${current_year}.csv" \
-                  tml-data/"${current_year}_challenger.csv" \
-                  tml-data/ongoing_tourneys.csv \
-                  data_files/features_2020_present.parquet \
-                  data_files/tennis_predictor.pkl \
-                  data_files/prediction_backlog.parquet \
-                  data_files/flashscore_odds_history.csv \
-                  data_files/odds_api_today.json \
-                  data_files/best_bets_today.json \
-                  web/public/snapshot/feeds.json
-          if [ -f "data_files/${current_year}.xlsx" ]; then
-            git add "data_files/${current_year}.xlsx"
-          fi
-          # Only commit if there's actually something staged
-          git diff --cached --quiet || \
+          prev_year=$((current_year - 1))
+
+          for f in \
+            "tml-data/${current_year}.csv" \
+            "tml-data/${current_year}_challenger.csv" \
+            "tml-data/${prev_year}.csv" \
+            "tml-data/${prev_year}_challenger.csv" \
+            tml-data/ongoing_tourneys.csv \
+            data_files/features_2020_present.parquet \
+            data_files/tennis_predictor.pkl \
+            data_files/prediction_backlog.parquet \
+            data_files/flashscore_odds_history.csv \
+            data_files/odds_api_today.json \
+            data_files/best_bets_today.json \
+            web/public/snapshot/feeds.json \
+            "data_files/${current_year}.xlsx" \
+            "data_files/${prev_year}.xlsx"
+          do
+            if [ -f "$f" ]; then
+              git add "$f"
+            else
+              echo "[commit] skip (missing): $f"
+            fi
+          done
+
+          # Only commit if something actually changed
+          if git diff --cached --quiet; then
+            echo "[commit] nothing to commit — data unchanged"
+          else
             git commit -m "chore: daily data update $(date -u +%Y-%m-%d)"
-          git push
+            # Main can move while this job runs (user pushes, or a delayed
+            # scheduled run overlapping the weekly preview). If the push is
+            # rejected, rebase our data commit and retry instead of failing.
+            if ! git push; then
+              echo "[commit] push rejected — rebasing on updated main and retrying"
+              git fetch --deepen=50 origin main
+              git rebase origin/main
+              git push
+            fi
+          fi
 
       # Cloudflare's connected build picks the push up from here: it installs
       # requirements-web.txt, regenerates the derived snapshots offline, and

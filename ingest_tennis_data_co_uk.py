@@ -140,15 +140,20 @@ def _local_xlsx(year: int) -> Path | None:
     return None
 
 
-def download_xlsx(year: int) -> Path | None:
+def download_xlsx(year: int, force: bool = False) -> Path | None:
     """
     Download the tennis-data.co.uk Excel file for `year`.
     Returns the local path, or None if download fails.
     Falls back to http:// if https:// handshake fails (tennis-data.co.uk
     has a known TLS compatibility issue on some Python/Windows builds).
+
+    Without `force`, an existing local copy is reused as-is. With
+    `force=True` the workbook is re-downloaded even when a local copy
+    exists — the repo keeps committed copies that go stale mid-season,
+    and the daily pipeline needs the current workbook to fill TML's lag.
     """
     existing = _local_xlsx(year)
-    if existing:
+    if existing and not force:
         print(f"  [TD] Using existing file: {existing.name}")
         return existing
 
@@ -169,6 +174,12 @@ def download_xlsx(year: int) -> Path | None:
             print(f" FAIL ({e})")
         except Exception as e:
             print(f" FAIL (unexpected: {e})")
+
+    # Fresh download failed — degrade to any existing local copy rather
+    # than nothing (it may be stale, but the caller decides what to do).
+    if existing:
+        print(f"  [TD] Download failed — using existing file: {existing.name}")
+        return existing
 
     print(
         f"\n  [TD] MANUAL DOWNLOAD FALLBACK\n"
@@ -409,9 +420,10 @@ def enrich_df(df: pd.DataFrame, lookup: dict) -> pd.DataFrame:
 # Entry point
 # ---------------------------------------------------------------------------
 
-def process_year(year: int, copy_to_atp: bool, enrich: bool) -> pd.DataFrame | None:
+def process_year(year: int, copy_to_atp: bool, enrich: bool,
+                 refresh: bool = False) -> pd.DataFrame | None:
     print(f"\n[TD] ── Year {year} ──────────────────────────")
-    xlsx = download_xlsx(year)
+    xlsx = download_xlsx(year, force=refresh)
     if xlsx is None:
         print(f"[TD] Skipping {year} – no file available.")
         return None
@@ -451,6 +463,9 @@ def main() -> None:
                         help="Also copy output to tennis_atp/atp_matches_YYYY.csv")
     parser.add_argument("--no-enrich",   action="store_true",
                         help="Skip player metadata backfill")
+    parser.add_argument("--refresh",     action="store_true",
+                        help="Re-download the workbook even if a local copy exists "
+                             "(recommended for the daily pipeline: committed copies go stale)")
     args = parser.parse_args()
 
     if args.year_range:
@@ -460,7 +475,8 @@ def main() -> None:
 
     all_dfs = []
     for y in years:
-        df = process_year(y, copy_to_atp=args.copy_to_atp, enrich=not args.no_enrich)
+        df = process_year(y, copy_to_atp=args.copy_to_atp,
+                          enrich=not args.no_enrich, refresh=args.refresh)
         if df is not None:
             all_dfs.append(df)
 
