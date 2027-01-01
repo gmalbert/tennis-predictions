@@ -330,12 +330,19 @@ def supplement_from_flashscore(year: int) -> None:
             continue
         tml_path = TML_DATA / tml_name
         if not tml_path.exists():
+            # TML hasn't published this year's file yet (new-year lag). Seed
+            # it with the scraped rows so the model isn't blind to the
+            # opening weeks of the season; TML's canonical file replaces it
+            # wholesale the day they publish, and the supplement then only
+            # fills whatever is newer than their ingest.
             print(f"[fs-supplement] {tml_name} not published yet — "
-                  f"holding {len(rows_all)} scraped rows")
-            continue
-        tml_df = pd.read_csv(tml_path, low_memory=False)
-        tml_df["tourney_date"] = pd.to_numeric(tml_df["tourney_date"], errors="coerce")
-        tml_max = int(tml_df["tourney_date"].max())
+                  f"seeding with {len(rows_all)} scraped rows")
+            tml_df = pd.DataFrame(columns=["tourney_date"])
+            tml_max = 0
+        else:
+            tml_df = pd.read_csv(tml_path, low_memory=False)
+            tml_df["tourney_date"] = pd.to_numeric(tml_df["tourney_date"], errors="coerce")
+            tml_max = int(tml_df["tourney_date"].max())
         new_rows = rows_all[rows_all["tourney_date"] > tml_max].copy()
         if new_rows.empty:
             print(f"[fs-supplement] No new rows for {tml_name} "
