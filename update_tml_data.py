@@ -203,6 +203,16 @@ def supplement_from_tennis_data_co_uk(year: int) -> None:
     if new_rows.empty:
         td_max = int(td_df["tourney_date"].max())
         print(f"[supplement] No new rows (TD max {td_max} <= TML max {tml_max})")
+        if td_max < tml_max:
+            # The lag-filling supplement can't do its job. Surface it as a
+            # GitHub Actions warning annotation instead of a log line nobody
+            # reads — this is exactly how a stale workbook went unnoticed
+            # for months in 2026.
+            print(
+                "::warning::tennis-data.co.uk supplement is stale: workbook "
+                f"data ends {td_max} while TML is at {tml_max}. The lag-filling "
+                "supplement is inactive — ELO/features only see TML's lagged data."
+            )
         return
 
     # ── 4. Resolve player IDs ─────────────────────────────────────────────────
